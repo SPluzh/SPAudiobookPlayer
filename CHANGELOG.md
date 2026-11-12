@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.22]
+- **Build / FFmpeg**: Bundled lightweight `ffmpeg.exe` and `ffprobe.exe` with their shared libraries directly in both the `.zip` release and installer (`setup.exe`).
+- **Settings**: Removed the manual FFmpeg download/update button and automatic download fallback, as FFmpeg is now included out of the box.
+
 ## [1.8.21]
 - **Stability**: Fixed a crash when searching for and loading book covers online in the metadata editor.
 - **Stability**: Added overall crash protection to prevent unexpected app closures and save crash details for troubleshooting.

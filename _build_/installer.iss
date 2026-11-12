@@ -69,6 +69,8 @@ Name: "startmenuicon"; Description: "{cm:CreateStartMenuIcon}"; GroupDescription
 ; -- Main Application Directory and Internal Dependencies --
 ; We exclude settings.ini, internal executable files, and data directories just like in the zip release.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "_internal\*.exe,settings.ini,data,data\*,_internal\data,_internal\data\*"
+; Always include src/resources/bin in full (ffmpeg.exe, ffprobe.exe, DLLs)
+Source: "..\src\resources\bin\*"; DestDir: "{app}\_internal\resources\bin"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; -- Start Menu Shortcuts --

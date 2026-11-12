@@ -1,110 +1,18 @@
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QGroupBox, QHBoxLayout, QLineEdit, QPushButton,
-    QLabel, QFileDialog, QSizePolicy, QTextEdit, QProgressBar, QMessageBox,
+    QLabel, QFileDialog, QSizePolicy, QProgressBar, QMessageBox,
     QCheckBox, QComboBox, QTreeWidget, QTreeWidgetItem
 )
-from PyQt6.QtCore import pyqtSignal, QThread, Qt
-from PyQt6.QtGui import QFont, QTextCursor
-import sys
+from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtGui import QFont
 import os
 import configparser
 from typing import Union, List, Optional, Tuple
 from pathlib import Path
-import update_ffmpeg
 from translations import tr, trf, get_all_translation_languages
-from utils import get_icon, OutputCapture
+from utils import get_icon
 from opus_dialog import OpusConversionDialog
 
-
-class UpdateThread(QThread):
-    """Background thread for downloading FFmpeg/ffprobe updates"""
-    progress = pyqtSignal(str)
-    finished_update = pyqtSignal(bool)
-
-    def run(self):
-        """Execute the update process"""
-        capture = OutputCapture(self.progress)
-        original_stdout = sys.stdout
-        sys.stdout = capture
-        
-        success = False
-        try:
-            # Force update to ensure latest version
-            success = update_ffmpeg.download_ffmpeg(force=True)
-        except Exception as e:
-            print(f"UpdateThread Error: {e}")
-        finally:
-            sys.stdout = original_stdout
-            self.finished_update.emit(success)
-
-class UpdateProgressDialog(QDialog):
-    """Dialog showing FFmpeg update progress with console output"""
-    def __init__(self, parent=None):
-        """Initialize update dialog UI components"""
-        super().__init__(parent)
-        self.setWindowTitle(tr("ffmpeg_updater.dialog_title"))
-        self.setMinimumSize(600, 400)
-        self.setup_ui()
-        self.thread = None
-        
-    def setup_ui(self):
-        """Setup layout and widgets for the update dialog"""
-        layout = QVBoxLayout(self)
-        
-        self.status_label = QLabel(tr("ffmpeg_updater.check_dir"))
-        self.status_label.setObjectName("scanStatusLabel")
-        layout.addWidget(self.status_label)
-        
-        self.console = QTextEdit()
-        self.console.setReadOnly(True)
-        self.console.setObjectName("scanConsole")
-        layout.addWidget(self.console)
-        
-        self.close_btn = QPushButton(tr("scan_dialog.close"))
-        self.close_btn.setEnabled(False)
-        self.close_btn.clicked.connect(self.accept)
-        layout.addWidget(self.close_btn)
-        
-    def start_update(self):
-        """Start the background update thread"""
-        self.thread = UpdateThread()
-        self.thread.progress.connect(self.update_console)
-        self.thread.finished_update.connect(self.on_finished)
-        self.thread.start()
-        
-    def update_console(self, text):
-        """Handle console output updates including carriage returns"""
-        cursor = self.console.textCursor()
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-        
-        if '\r' in text:
-            parts = text.split('\r')
-            
-            for i, part in enumerate(parts):
-                if i > 0: # Part after \r
-                    cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock, QTextCursor.MoveMode.KeepAnchor)
-                    cursor.removeSelectedText()
-                
-                cursor.insertText(part)
-        else:
-            cursor.insertText(text)
-            
-        self.console.setTextCursor(cursor)
-        self.console.verticalScrollBar().setValue(
-            self.console.verticalScrollBar().maximum()
-        )
-        
-    def on_finished(self, success):
-        """Update status when update is complete"""
-        self.status_label.setText(tr("ffmpeg_updater.success") if success else tr("ffmpeg_updater.error"))
-        self.close_btn.setEnabled(True)
-
-    def closeEvent(self, event):
-        """Prevent closing while update is in progress"""
-        if self.thread and self.thread.isRunning():
-            event.ignore()
-        else:
-            super().closeEvent(event)
 
 class SettingsDialog(QDialog):
     """Dialogue for configuring application settings"""
@@ -258,15 +166,6 @@ class SettingsDialog(QDialog):
         tools_group = QGroupBox(tr("settings.tools_group"))
         tools_layout = QVBoxLayout(tools_group)
         
-        self.update_btn = QPushButton(tr("ffmpeg_updater.settings_btn"))
-        self.update_btn.clicked.connect(self.on_update_ffmpeg)
-        tools_layout.addWidget(self.update_btn)
-        
-        tools_info = QLabel(tr("ffmpeg_updater.settings_info"))
-        tools_info.setWordWrap(True)
-        tools_info.setObjectName("infoLabelSmall")
-        tools_layout.addWidget(tools_info)
-        
         # Data Reset Configuration
         reset_btn = QPushButton(tr("settings.reset_data_btn"))
         reset_btn.setObjectName("resetBtn")
@@ -376,8 +275,6 @@ class SettingsDialog(QDialog):
         content_layout.addLayout(right_layout, 2)
         
         main_layout.addLayout(content_layout)
-
-        self.update_ffprobe_status()
 
         # Save Action
         save_button = QPushButton(tr("settings.save"))
@@ -524,26 +421,6 @@ class SettingsDialog(QDialog):
         force = self.force_rescan_checkbox.isChecked()
         self.scan_paths_requested.emit(all_paths, excluded_paths, force)
         self.scan_requested.emit(primary_path, force)
-
-    def update_ffprobe_status(self):
-        """Check for ffprobe presence and update the button label accordingly"""
-        ffprobe_exe = self.ffprobe_path
-        
-        if ffprobe_exe and ffprobe_exe.exists():
-            self.update_btn.setText(tr("ffmpeg_updater.settings_btn_installed"))
-            self.update_btn.setIcon(get_icon("check"))
-        else:
-            self.update_btn.setText(tr("ffmpeg_updater.settings_btn"))
-            self.update_btn.setIcon(get_icon("download"))
-
-    def on_update_ffmpeg(self):
-        """Open the update dialog and refresh ffprobe status after closure"""
-        self.apply_blur()
-        dialog = UpdateProgressDialog(self)
-        dialog.start_update()
-        dialog.exec()
-        self.remove_blur()
-        self.update_ffprobe_status()
 
     def on_convert_opus(self):
         """Open Opus conversion dialog"""

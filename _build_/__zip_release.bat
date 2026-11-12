@@ -45,6 +45,11 @@ echo Filtering out excluded files...
 del /s /f /q "!TEMP_ZIP_DIR!\_internal\*.exe" >nul 2>&1
 del /s /f /q "!TEMP_ZIP_DIR!\settings.ini" >nul 2>&1
 
+REM --- Always include src\resources\bin in full ---
+echo Copying src\resources\bin...
+if not exist "!TEMP_ZIP_DIR!\_internal\resources\bin" mkdir "!TEMP_ZIP_DIR!\_internal\resources\bin"
+xcopy /e /i /y "..\src\resources\bin\*" "!TEMP_ZIP_DIR!\_internal\resources\bin\" >nul
+
 REM --- Remove data folder from temp dir ---
 if exist "!TEMP_ZIP_DIR!\data" (
     echo Removing data folder...

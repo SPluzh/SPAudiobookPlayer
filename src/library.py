@@ -305,33 +305,6 @@ class ScannerThread(QThread):
             old_stdout = sys.stdout
             sys.stdout = OutputCapture(self.progress)
 
-            # Check for ffprobe before scanning
-            ffprobe_path = self.ffprobe_path
-
-            # Fallback if ffprobe_path was not passed
-            if not ffprobe_path:
-                script_dir = Path(__file__).parent
-                config_file = script_dir / "resources" / "settings.ini"
-                config = configparser.ConfigParser()
-                if config_file.exists():
-                    config.read(config_file, encoding="utf-8")
-                ffprobe_path_str = config.get(
-                    "Paths", "ffprobe_path", fallback="resources/bin/ffprobe.exe"
-                )
-                ffprobe_path = Path(ffprobe_path_str)
-                if not ffprobe_path.is_absolute():
-                    ffprobe_path = script_dir / ffprobe_path
-
-            # Download ffprobe if missing
-            if not ffprobe_path.exists():
-                print("\n" + "=" * 70)
-                print(tr("ffmpeg_updater.missing_ffprobe_scanning"))
-                print("=" * 70 + "\n")
-
-                import update_ffmpeg
-
-                update_ffmpeg.download_ffmpeg()
-
             scanner = AudiobookScanner(
                 "settings.ini"
             )  # AudiobookScanner handles resources/ internally
