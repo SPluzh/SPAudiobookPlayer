@@ -5,11 +5,10 @@ block_cipher = None
 a = Analysis(
     ['../src/main.py'],
     pathex=['../src'],
-    binaries=[
+    binaries=[],
+    datas=[
         ('../src/resources/bin/*.dll', 'resources/bin'),
         ('../src/resources/bin/*.exe', 'resources/bin'),
-    ],
-    datas=[
         ('../src/resources/styles/*.qss', 'resources/styles'),
         ('../src/resources/version.txt', 'resources'),
         # --- Translations ---
@@ -57,6 +56,9 @@ a = Analysis(
         'PyQt6.QtWebEngineCore',
         'PyQt6.QtWebEngineWidgets',
         'PyQt6.QtWebChannel',
+        'PyQt6.QtMultimedia',
+        'PyQt6.QtMultimediaWidgets',
+        'PyQt6.QtTextToSpeech',
     ],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
@@ -66,12 +68,34 @@ a = Analysis(
 # Exclude Qt6 standard translation files (~6MB) to save space
 a.datas = [x for x in a.datas if 'pyqt6/qt6/translations' not in x[1].lower().replace('\\', '/')]
 
-# Exclude large unused binaries to save space
-a.binaries = [x for x in a.binaries if not (
-    x[0].lower().endswith('opengl32sw.dll') or 
-    x[0].lower().endswith('qt6pdf.dll') or 
-    x[0].lower().endswith('qt6network.dll')
-)]
+# Exclude large unused binaries and root duplicates of resources/bin DLLs
+_UNUSED_BINARIES = (
+    'opengl32sw.dll',
+    'qt6pdf.dll',
+    'qt6network.dll',
+    'qt6multimedia.dll',
+    'qt6texttospeech.dll',
+    'ffmpegmediaplugin.dll',
+    'qpdf.dll',
+    'qicns.dll',
+    'qtga.dll',
+    'qwbmp.dll',
+    'qtiff.dll',
+)
+_ROOT_DUPLICATED_DLLS = {
+    'bass.dll',
+    'avcodec-61.dll',
+    'avfilter-10.dll',
+    'avformat-61.dll',
+    'avutil-59.dll',
+    'swresample-5.dll',
+}
+a.binaries = [
+    x for x in a.binaries
+    if not x[0].lower().endswith(_UNUSED_BINARIES)
+    and x[0].lower().replace('\\', '/') not in _ROOT_DUPLICATED_DLLS
+    and not ('pyqt6/' in x[0].lower().replace('\\', '/') and x[0].lower().endswith(('avcodec-61.dll', 'avformat-61.dll', 'avutil-59.dll', 'swscale-8.dll', 'swresample-5.dll')))
+]
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 

@@ -489,29 +489,32 @@ class TranslationPopup(QFrame):
     def _on_pronounce_btn_clicked(self):
         if not self.current_original:
             return
-        
+
         if not hasattr(self, "tts"):
             try:
-                from PyQt6.QtTextToSpeech import QTextToSpeech
-                self.tts = QTextToSpeech(self)
+                import comtypes.client
+                self.tts = comtypes.client.CreateObject("SAPI.SpVoice")
             except Exception as e:
-                logging.error(f"Failed to initialize QTextToSpeech: {e}")
+                logging.error(f"Failed to initialize SAPI.SpVoice: {e}")
                 self.tts = None
-                
+
         if self.tts:
             try:
-                self.tts.stop()
-                
-                # Check characters to determine locale (defaulting to English if Latin, Russian if Cyrillic)
                 import re
-                if re.search(r'[\u0400-\u04FF]', self.current_original):
-                    from PyQt6.QtCore import QLocale
-                    self.tts.setLocale(QLocale("ru_RU"))
-                else:
-                    from PyQt6.QtCore import QLocale
-                    self.tts.setLocale(QLocale("en_US"))
-                    
-                self.tts.say(self.current_original)
+                is_cyrillic = bool(re.search(r'[\u0400-\u04FF]', self.current_original))
+                target_lang = "419" if is_cyrillic else "409"
+                try:
+                    voices = self.tts.GetVoices()
+                    for i in range(voices.Count):
+                        voice = voices.Item(i)
+                        if target_lang in voice.GetAttribute("Language"):
+                            self.tts.Voice = voice
+                            break
+                except Exception:
+                    pass
+
+                # SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2)
+                self.tts.Speak(self.current_original, 3)
             except Exception as e:
                 logging.error(f"Error during speech synthesis: {e}")
 

@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [1.8.22]
 - **Build / FFmpeg**: Bundled lightweight `ffmpeg.exe` and `ffprobe.exe` with their shared libraries directly in both the `.zip` release and installer (`setup.exe`).
+- **Optimization**: Reduced application size by ~25% by removing unused components and duplicate libraries.
+- **Subtitles**: Switched word pronunciation to native Windows speech synthesis.
 - **Settings**: Removed the manual FFmpeg download/update button and automatic download fallback, as FFmpeg is now included out of the box.
 
 ## [1.8.21]
