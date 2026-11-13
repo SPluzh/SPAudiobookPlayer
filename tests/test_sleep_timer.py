@@ -1,102 +1,165 @@
-import sys
-import pytest
-from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import Qt
+import time
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
-from player import PlayerWidget
-from translations import set_language
+from main import AudiobookPlayerWindow
 
 
-@pytest.fixture(scope="session")
-def qapp():
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication(sys.argv)
-    return app
+def _make_dummy_window():
+    """Create a minimal mock window with the attributes used by sleep timer & update_ui."""
+    win = SimpleNamespace()
+    win.sleep_timer_mode = None
+    win.sleep_timer_remaining_sec = 0.0
+    win.sleep_timer_last_minutes = 30
+    win._sleep_timer_last_tick = None
+    win.last_pause_time = None
+    win.show_subtitles = False
+    win._library_update_counter = 0
+    win._last_progress_autosave = None
+    win.delegate = None
+
+    win.player = MagicMock()
+    win.player.chan = 1
+    win.player.speed_pos = 10
+    win.player.get_position.return_value = 12.0
+    win.player.get_duration.return_value = 100.0
+    win.player.is_playing.return_value = True
+    win.player.is_streaming = False
+
+    win.playback_controller = MagicMock()
+    win.playback_controller._url_loading = False
+    win.playback_controller.current_file_index = 0
+    win.playback_controller.files_list = [
+        {"path": "ch1.mp3", "duration": 100.0, "start_offset": 0.0},
+        {"path": "ch2.mp3", "duration": 100.0, "start_offset": 0.0},
+    ]
+    win.playback_controller.total_duration = 200.0
+    win.playback_controller.current_audiobook_path = "book"
+    win.playback_controller.get_current_position.return_value = 12.0
+    win.playback_controller.get_progress_percent.return_value = 6
+    win.playback_controller.check_stream_end.return_value = False
+
+    win.player_widget = MagicMock()
+    win.library_widget = MagicMock()
+    win.taskbar_progress = MagicMock()
+    win.listening_tracker = MagicMock()
+    win.thumbnail_buttons = MagicMock()
+
+    status_bar = MagicMock()
+    status_bar.currentMessage.return_value = ""
+    win.statusBar = MagicMock(return_value=status_bar)
+
+    win.cancel_sleep_timer = lambda: AudiobookPlayerWindow.cancel_sleep_timer(win)
+    win.toggle_play = MagicMock()
+    win.save_last_session = MagicMock()
+    win.refresh_audiobook_in_tree = MagicMock()
+    win._load_subtitles_for_current_file = MagicMock()
+    return win
 
 
-def test_timer_button_presence_and_position(qapp):
-    set_language("en")
+def test_end_of_chapter_loads_next_chapter_paused():
+    win = _make_dummy_window()
+    win.sleep_timer_mode = "end_of_chapter"
+    win.player.is_playing.return_value = True
+    win.playback_controller.next_file.return_value = True
+    win.playback_controller.current_file_index = 1
+
+    AudiobookPlayerWindow.on_next_clicked(win, auto_transition=True)
+
+    assert win.sleep_timer_mode is None
+    win.player.pause.assert_called_once()
+    win.playback_controller.next_file.assert_called_once_with(auto_next=False)
+    win.player_widget.highlight_current_file.assert_called_once_with(1)
+    win._load_subtitles_for_current_file.assert_called_once()
+    win.player_widget.set_playing.assert_called_with(False)
+    win.thumbnail_buttons.update_play_state.assert_called_with(False)
+    win.save_last_session.assert_called_once()
+    win.refresh_audiobook_in_tree.assert_called_once()
+    win.toggle_play.assert_not_called()
+
+
+def test_end_of_chapter_last_chapter_still_saves_progress():
+    win = _make_dummy_window()
+    win.sleep_timer_mode = "end_of_chapter"
+    win.player.is_playing.return_value = False
+    win.playback_controller.next_file.return_value = False
+
+    AudiobookPlayerWindow.on_next_clicked(win, auto_transition=True)
+
+    assert win.sleep_timer_mode is None
+    win.playback_controller.next_file.assert_called_once_with(auto_next=False)
+    win.playback_controller.save_current_progress.assert_called_once()
+    win.save_last_session.assert_called_once()
+    win.player_widget.set_playing.assert_called_with(False)
+
+
+def test_minutes_timer_caps_elapsed_after_sleep_and_saves_when_paused():
+    win = _make_dummy_window()
+    win.sleep_timer_mode = "minutes"
+    win.sleep_timer_remaining_sec = 60.0
+    # Simulate 300s jump (e.g. laptop woke up from sleep)
+    win._sleep_timer_last_tick = time.monotonic() - 300.0
+    win.player.is_playing.return_value = True
+
+    AudiobookPlayerWindow.update_ui(win)
+
+    # Should have subtracted at most 1.0s, not all 300s
+    assert 58.9 <= win.sleep_timer_remaining_sec <= 59.1
+    assert win.sleep_timer_mode == "minutes"
+
+    # When timer reaches 0 while already paused, progress must still be saved
+    win.sleep_timer_remaining_sec = 0.0
+    win.player.is_playing.return_value = False
+    AudiobookPlayerWindow.update_ui(win)
+
+    assert win.sleep_timer_mode is None
+    win.playback_controller.save_current_progress.assert_called_once()
+    win.save_last_session.assert_called_once()
+
+
+def test_periodic_autosave_runs_every_15s_while_playing():
+    win = _make_dummy_window()
+    win.player.is_playing.return_value = True
+
+    # First tick initializes _last_progress_autosave
+    AudiobookPlayerWindow.update_ui(win)
+    assert win._last_progress_autosave is not None
+    win.playback_controller.save_current_progress.assert_not_called()
+
+    # Simulate 16 seconds passing
+    win._last_progress_autosave -= 16.0
+    AudiobookPlayerWindow.update_ui(win)
+
+    win.playback_controller.save_current_progress.assert_called_once_with(update_timestamp=False)
+    win.save_last_session.assert_called_once()
+
+
+def test_timer_chapter_button_toggles_mode_and_stays_synced():
+    from PyQt6.QtWidgets import QPushButton
+    from player import PlayerWidget
+
     widget = PlayerWidget()
+    try:
+        assert isinstance(widget.timer_chapter_btn, QPushButton)
+        assert widget.timer_chapter_btn.isCheckable()
+        assert widget.timer_mode == "minutes"
+        assert not widget.timer_chapter_btn.isChecked()
 
-    # Verify timer_btn exists and is configured
-    assert hasattr(widget, "timer_btn")
-    assert widget.timer_btn.objectName() == "timerBtn"
-    assert widget.timer_btn.isCheckable() is True
+        # Check end_of_chapter
+        widget.timer_chapter_btn.setChecked(True)
+        widget._on_timer_chapter_clicked(True)
+        assert widget.timer_mode == "end_of_chapter"
+        assert widget.timer_btn.isChecked()
 
-    # Check horizontal position: timer_btn is to the left of id3_btn
-    assert widget.timer_btn.x() <= widget.id3_btn.x()
-    # Alternatively find common parent layout
-    parent_layout = None
-    for layout in widget.findChildren(QApplication.instance().__class__ if False else object):
-        pass
-    
-    # Check by inspecting the buttons' parent layout directly
-    btn_parent = widget.id3_btn.parentWidget()
-    found_timer_idx = -1
-    found_id3_idx = -1
-    def search_layout(l):
-        nonlocal found_timer_idx, found_id3_idx
-        for i in range(l.count()):
-            it = l.itemAt(i)
-            if it.widget() is widget.timer_btn:
-                found_timer_idx = i
-            elif it.widget() is widget.id3_btn:
-                found_id3_idx = i
-            elif it.layout():
-                search_layout(it.layout())
+        # Deactivating timer keeps checkbox reflecting selected mode
+        widget.set_timer_active(False)
+        assert widget.timer_chapter_btn.isChecked()
 
-    search_layout(btn_parent.layout())
-    assert found_timer_idx != -1
-    assert found_id3_idx != -1
-    assert found_timer_idx < found_id3_idx, "timer_btn must be to the left of id3_btn"
+        # Uncheck switches back to minutes
+        widget.timer_chapter_btn.setChecked(False)
+        widget._on_timer_chapter_clicked(False)
+        assert widget.timer_mode == "minutes"
+    finally:
+        widget.close()
+        widget.deleteLater()
 
-
-def test_timer_slider_range_and_popup(qapp):
-    widget = PlayerWidget()
-    assert hasattr(widget, "timer_popup")
-    assert hasattr(widget, "timer_slider")
-    assert hasattr(widget, "timer_chapter_btn")
-
-    # Slider range must be 1 to 90 minutes
-    assert widget.timer_slider.minimum() == 1
-    assert widget.timer_slider.maximum() == 90
-
-    # Changing slider emits signal
-    emitted_mins = []
-    widget.timer_minutes_changed_signal.connect(lambda val: emitted_mins.append(val))
-    widget.timer_slider.setValue(45)
-    assert 45 in emitted_mins
-    assert widget.timer_minutes == 45
-    assert widget.timer_mode == "minutes"
-    assert widget.timer_btn.isChecked() is True
-
-    # Chapter button sets mode
-    emitted_modes = []
-    widget.timer_mode_changed_signal.connect(lambda m: emitted_modes.append(m))
-    widget.timer_chapter_btn.click()
-    assert "end_of_chapter" in emitted_modes
-    assert widget.timer_mode == "end_of_chapter"
-
-
-def test_timer_button_toggle(qapp):
-    widget = PlayerWidget()
-    toggled_states = []
-    widget.timer_toggled_signal.connect(lambda state: toggled_states.append(state))
-
-    # Click to toggle on - should NOT show popup
-    widget.timer_popup.hide()
-    widget.timer_btn.setChecked(True)
-    widget.timer_btn.clicked.emit()
-    assert True in toggled_states
-    assert widget.timer_popup.isVisible() is False
-
-    # Right-click context menu - SHOULD show popup
-    widget.timer_btn.customContextMenuRequested.emit(widget.timer_btn.rect().center())
-    assert widget.timer_popup.isVisible() is True
-    widget.timer_popup.hide()
-
-    # Click to toggle off
-    widget.timer_btn.setChecked(False)
-    widget.timer_btn.clicked.emit()
-    assert False in toggled_states

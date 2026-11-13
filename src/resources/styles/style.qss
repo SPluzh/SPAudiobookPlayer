@@ -75,7 +75,7 @@ QPushButton#playBtn {
 }
 
 /* ID3 & Subtitles Toggle Buttons & Subtitle Zoom Buttons & Timer Button */
-QPushButton#id3Btn, QPushButton#timerBtn, QPushButton#subtitlesBtn, QPushButton#subSizeMinusBtn, QPushButton#subSizePlusBtn, QPushButton#subTranslationToggleBtn, QPushButton#subAutoscrollToggleBtn {
+QPushButton#id3Btn, QPushButton#timerBtn, QPushButton#timerChapterBtn, QPushButton#subtitlesBtn, QPushButton#subSizeMinusBtn, QPushButton#subSizePlusBtn, QPushButton#subTranslationToggleBtn, QPushButton#subAutoscrollToggleBtn {
     background-color: @bg-dark;
     border: 1px solid @border;
     color: @text;
@@ -94,13 +94,13 @@ QPushButton#subSizeMinusBtn, QPushButton#subSizePlusBtn, QPushButton#subTranslat
     margin-top: 0px;
 }
 
-QPushButton#id3Btn:hover, QPushButton#timerBtn:hover, QPushButton#subtitlesBtn:hover, QPushButton#subSizeMinusBtn:hover, QPushButton#subSizePlusBtn:hover, QPushButton#subTranslationToggleBtn:hover, QPushButton#subAutoscrollToggleBtn:hover {
+QPushButton#id3Btn:hover, QPushButton#timerBtn:hover, QPushButton#timerChapterBtn:hover, QPushButton#subtitlesBtn:hover, QPushButton#subSizeMinusBtn:hover, QPushButton#subSizePlusBtn:hover, QPushButton#subTranslationToggleBtn:hover, QPushButton#subAutoscrollToggleBtn:hover {
     background-color: @accent;
     border-color: @accent;
     color: @text-bright;
 }
 
-QPushButton#id3Btn:checked, QPushButton#timerBtn:checked, QPushButton#subtitlesBtn:checked, QPushButton#subTranslationToggleBtn:checked, QPushButton#subAutoscrollToggleBtn:checked {
+QPushButton#id3Btn:checked, QPushButton#timerBtn:checked, QPushButton#timerChapterBtn:checked, QPushButton#subtitlesBtn:checked, QPushButton#subTranslationToggleBtn:checked, QPushButton#subAutoscrollToggleBtn:checked {
     background-color: @accent;
     border-color: @accent;
     font-weight: bold;

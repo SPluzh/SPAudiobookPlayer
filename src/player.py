@@ -1641,7 +1641,7 @@ class PlayerWidget(QWidget):
             self.timer_toggled_signal.emit(False)
             self.timer_btn.setText(tr("player.btn_timer"))
             self.timer_btn.setToolTip(tr("player.tooltip_timer"))
-            self.timer_chapter_btn.setChecked(False)
+            self.timer_chapter_btn.setChecked(self.timer_mode == "end_of_chapter")
 
     def _on_timer_slider_changed(self, value: int):
         """Handle minutes slider change in sleep timer popup"""
@@ -1655,15 +1655,19 @@ class PlayerWidget(QWidget):
             self.timer_btn.setChecked(True)
             self.timer_toggled_signal.emit(True)
 
-    def _on_timer_chapter_clicked(self):
-        """Handle 'End of chapter' button click in sleep timer popup"""
-        self.timer_mode = "end_of_chapter"
-        self.timer_chapter_btn.setChecked(True)
-        self.timer_mode_changed_signal.emit("end_of_chapter")
-        if not self.timer_btn.isChecked():
-            self.timer_btn.setChecked(True)
-            self.timer_toggled_signal.emit(True)
-        self.timer_popup.hide()
+    def _on_timer_chapter_clicked(self, checked: bool = False):
+        """Handle 'End of chapter' checkbox click in sleep timer popup"""
+        if checked:
+            self.timer_mode = "end_of_chapter"
+            self.timer_mode_changed_signal.emit("end_of_chapter")
+            if not self.timer_btn.isChecked():
+                self.timer_btn.setChecked(True)
+                self.timer_toggled_signal.emit(True)
+            self.timer_popup.hide()
+        else:
+            self.timer_mode = "minutes"
+            if self.timer_btn.isChecked():
+                self.timer_mode_changed_signal.emit("minutes")
 
     def set_timer_active(self, active: bool, text: Optional[str] = None, tooltip: Optional[str] = None):
         """Update timer button appearance from main window timer tick"""
@@ -1675,14 +1679,10 @@ class PlayerWidget(QWidget):
                 self.timer_btn.setText(text)
             if tooltip:
                 self.timer_btn.setToolTip(tooltip)
-            if self.timer_mode == "end_of_chapter":
-                self.timer_chapter_btn.setChecked(True)
-            else:
-                self.timer_chapter_btn.setChecked(False)
         else:
             self.timer_btn.setText(tr("player.btn_timer"))
             self.timer_btn.setToolTip(tr("player.tooltip_timer"))
-            self.timer_chapter_btn.setChecked(False)
+        self.timer_chapter_btn.setChecked(self.timer_mode == "end_of_chapter")
 
     def set_timer_minutes_value(self, minutes: int):
         """Set timer minutes slider programmatically"""

@@ -2302,7 +2302,32 @@ class AudiobookPlayerWindow(QMainWindow):
         if auto_transition and self.sleep_timer_mode == "end_of_chapter":
             self.cancel_sleep_timer()
             if self.player.is_playing():
-                self.toggle_play()
+                self.player.pause()
+            self.last_pause_time = __import__("time").time()
+            self.taskbar_progress.set_paused()
+            if hasattr(self, "listening_tracker"):
+                self.listening_tracker.end_session()
+
+            if self.playback_controller.next_file(auto_next=False):
+                self.player_widget.highlight_current_file(
+                    self.playback_controller.current_file_index
+                )
+                self._load_subtitles_for_current_file()
+            else:
+                self.playback_controller.save_current_progress()
+
+            if self.delegate:
+                self.delegate.is_paused = True
+                self.library_widget.tree.viewport().update()
+                if hasattr(self.library_widget, "update_tile_playback_state"):
+                    self.library_widget.update_tile_playback_state()
+
+            self.player_widget.set_playing(False)
+            if hasattr(self, "thumbnail_buttons"):
+                self.thumbnail_buttons.update_play_state(False)
+
+            self.save_last_session()
+            self.refresh_audiobook_in_tree()
             self.statusBar().showMessage(tr("player.timer_stopped"), 5000)
             return
 
@@ -2500,6 +2525,19 @@ class AudiobookPlayerWindow(QMainWindow):
             current_speed = self.player.speed_pos / 10.0
             self.listening_tracker.update_session(is_playing, current_speed)
 
+        # Periodic progress autosave during active playback (every 15s) to prevent loss on sleep/crash
+        if self.player.is_playing():
+            now_save = __import__("time").monotonic()
+            last_save = getattr(self, "_last_progress_autosave", None)
+            if last_save is None:
+                self._last_progress_autosave = now_save
+            elif now_save - last_save >= 15.0:
+                self._last_progress_autosave = now_save
+                self.playback_controller.save_current_progress(update_timestamp=False)
+                self.save_last_session()
+        else:
+            self._last_progress_autosave = None
+
         # Synchronize Windows taskbar progress metrics
         if self.playback_controller.total_duration > 0:
             self.taskbar_progress.update_for_playback(
@@ -2512,7 +2550,7 @@ class AudiobookPlayerWindow(QMainWindow):
         if self.sleep_timer_mode == "minutes":
             now = __import__("time").monotonic()
             if self._sleep_timer_last_tick is not None:
-                elapsed = now - self._sleep_timer_last_tick
+                elapsed = min(max(0.0, now - self._sleep_timer_last_tick), 1.0)
                 if self.player.is_playing():
                     self.sleep_timer_remaining_sec = max(0.0, self.sleep_timer_remaining_sec - elapsed)
             self._sleep_timer_last_tick = now
@@ -2521,6 +2559,9 @@ class AudiobookPlayerWindow(QMainWindow):
                 self.cancel_sleep_timer()
                 if self.player.is_playing():
                     self.toggle_play()
+                else:
+                    self.playback_controller.save_current_progress()
+                    self.save_last_session()
                 self.statusBar().showMessage(tr("player.timer_stopped"), 5000)
             else:
                 rem_mins = int(self.sleep_timer_remaining_sec // 60)
