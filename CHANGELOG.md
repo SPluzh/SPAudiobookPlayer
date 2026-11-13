@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.25]
+- **UI / Taskbar**: Fixed missing icons on Windows taskbar playback buttons; they now match the player's icon color and thickness settings.
+
 ## [1.8.24]
 - **UI / Settings**: Unified Library and Appearance settings into a single window with a left sidebar (Scan Settings, Tools, Subtitle Settings, Appearance).
 - **UI / Grid View**: Added settings for maximum title lines and font sizes of title, author, and narrator.

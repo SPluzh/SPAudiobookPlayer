@@ -717,6 +717,8 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player_widget.load_icons()
         if hasattr(self, "library_widget") and self.library_widget:
             self.library_widget.load_icons()
+        if hasattr(self, "thumbnail_buttons") and self.thumbnail_buttons:
+            self.thumbnail_buttons.refresh_icons()
 
     def change_language(self, language: str):
         """Update the application's language preference and immediately refresh all UI components without requiring a restart"""
