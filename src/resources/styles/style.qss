@@ -622,6 +622,41 @@ QListWidget#buttonsListWidget::item:selected:hover {
     border-radius: 3px;
 }
 
+/* --- Unified Settings Navigation Sidebar --- */
+QListWidget#settingsNavList,
+QListWidget#settingsNavList:focus,
+QListWidget#settingsNavList:enabled,
+QListWidget#settingsNavList:disabled {
+    padding: 6px;
+    border: none !important;
+    outline: none;
+}
+
+QListWidget#settingsNavList::item {
+    padding: 8px 10px;
+    border: none;
+    border-radius: 4px;
+}
+
+QListWidget#settingsNavList::item:hover {
+    background-color: @bg-hover;
+    color: @text-bright;
+    border-radius: 4px;
+}
+
+QListWidget#settingsNavList::item:selected:active,
+QListWidget#settingsNavList::item:selected:!active {
+    background-color: @accent;
+    color: @text-bright;
+    border-radius: 4px;
+}
+
+QListWidget#settingsNavList::item:selected:hover {
+    background-color: @accent-light;
+    color: @text-bright;
+    border-radius: 4px;
+}
+
 /* --- Disabled item --- */
 QListWidget::item:disabled {
     background-color: transparent;

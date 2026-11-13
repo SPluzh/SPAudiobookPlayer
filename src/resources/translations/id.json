@@ -269,7 +269,11 @@
         "confirm": "Konfirmasi",
         "remove_path_confirm": "Hapus jalur yang dipilih dari daftar?",
         "path_valid": "Jalur ditemukan: {path}",
-        "path_invalid": "Jalur tidak ada: {path}"
+        "path_invalid": "Jalur tidak ada: {path}",
+        "tab_scan": "Pengaturan Pemindaian",
+        "tab_tools": "Alat",
+        "tab_subtitles": "Pengaturan Subtitel",
+        "tab_appearance": "Tampilan"
     },
     "dialog": {
         "restart_title": "Perubahan Bahasa",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Pergeseran Nada (Pitch). RMB: Pengaturan",
         "btn_mono_tooltip": "Mono: campurkan saluran kiri dan kanan ke kedua output",
         "buttons_separator": "⸺ Pembatas Perataan (Kiri / Kanan) ⸺",
-        "buttons_separator_tooltip": "Memisahkan tombol yang rata kiri dari tombol yang rata kanan. Gunakan panah untuk memindahkan."
+        "buttons_separator_tooltip": "Memisahkan tombol yang rata kiri dari tombol yang rata kanan. Gunakan panah untuk memindahkan.",
+        "grid_title_lines_label": "Baris Judul:",
+        "grid_title_lines_tooltip": "Jumlah baris maksimum untuk judul buku di Tampilan Kisi",
+        "grid_author_size_label": "Ukuran Penulis:",
+        "grid_author_size_tooltip": "Ukuran font penulis di Tampilan Kisi",
+        "grid_narrator_size_label": "Ukuran Narator:",
+        "grid_narrator_size_tooltip": "Ukuran font narator di Tampilan Kisi",
+        "grid_title_size_label": "Ukuran Judul:",
+        "grid_title_size_tooltip": "Ukuran font judul buku di Tampilan Kisi"
     },
     "hotkeys": {
         "category_playback": "Pintasan Pemutaran",

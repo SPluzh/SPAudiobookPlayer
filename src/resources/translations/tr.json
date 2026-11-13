@@ -251,7 +251,11 @@
         "confirm": "Onay",
         "remove_path_confirm": "Seçilen yol listeden kaldırılsın mı?",
         "path_valid": "Yol bulundu: {path}",
-        "path_invalid": "Yol mevcut değil: {path}"
+        "path_invalid": "Yol mevcut değil: {path}",
+        "tab_scan": "Tarama Ayarları",
+        "tab_tools": "Araçlar",
+        "tab_subtitles": "Altyazı Ayarları",
+        "tab_appearance": "Görünüm"
     },
     "dialog": {
         "restart_title": "Dil Değişikliği",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Perde Kaydırma. Sağ Tık: Ayarlar",
         "btn_mono_tooltip": "Mono: sol ve sağ kanalları her iki çıkışa karıştır",
         "buttons_separator": "⸺ Hizalama Ayırıcı (Sol / Sağ) ⸺",
-        "buttons_separator_tooltip": "Sola hizalanan düğmeleri sağa hizalanan düğmelerden ayırır. Taşımak için okları kullanın."
+        "buttons_separator_tooltip": "Sola hizalanan düğmeleri sağa hizalanan düğmelerden ayırır. Taşımak için okları kullanın.",
+        "grid_title_lines_label": "Başlık Satırları:",
+        "grid_title_lines_tooltip": "Izgara Görünümünde kitap başlığı için maksimum satır sayısı",
+        "grid_author_size_label": "Yazar Boyutu:",
+        "grid_author_size_tooltip": "Izgara Görünümünde yazar yazı tipi boyutu",
+        "grid_narrator_size_label": "Anlatıcı Boyutu:",
+        "grid_narrator_size_tooltip": "Izgara Görünümünde anlatıcı yazı tipi boyutu",
+        "grid_title_size_label": "Başlık Boyutu:",
+        "grid_title_size_tooltip": "Izgara Görünümünde kitap başlığı yazı tipi boyutu"
     },
     "hotkeys": {
         "category_playback": "Oynatma Kısayolları",

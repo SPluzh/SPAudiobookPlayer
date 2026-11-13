@@ -251,7 +251,11 @@
         "confirm": "पुष्टि",
         "remove_path_confirm": "क्या चयनित पथ को सूची से हटाना है?",
         "path_valid": "पथ मिला: {path}",
-        "path_invalid": "पथ मौजूद नहीं है: {path}"
+        "path_invalid": "पथ मौजूद नहीं है: {path}",
+        "tab_scan": "स्कैन सेटिंग्स",
+        "tab_tools": "टूल्स",
+        "tab_subtitles": "सबटाइटल सेटिंग्स",
+        "tab_appearance": "दिखावट"
     },
     "dialog": {
         "restart_title": "भाषा परिवर्तन",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "पिच शिफ्ट। RMB: सेटिंग्स",
         "btn_mono_tooltip": "मोनो: बाएं और दाएं चैनलों को दोनों आउटपुट में मिलाएं",
         "buttons_separator": "⸺ संरेखण विभाजक (बाएं / दाएं) ⸺",
-        "buttons_separator_tooltip": "बाईं ओर संरेखित बटनों को दाईं ओर संरेखित बटनों से अलग करता है। स्थानांतरित करने के लिए तीरों का उपयोग करें।"
+        "buttons_separator_tooltip": "बाईं ओर संरेखित बटनों को दाईं ओर संरेखित बटनों से अलग करता है। स्थानांतरित करने के लिए तीरों का उपयोग करें।",
+        "grid_title_lines_label": "शीर्षक पंक्तियाँ:",
+        "grid_title_lines_tooltip": "ग्रिड दृश्य में पुस्तक शीर्षक के लिए अधिकतम पंक्तियाँ",
+        "grid_author_size_label": "लेखक आकार:",
+        "grid_author_size_tooltip": "ग्रिड दृश्य में लेखक फ़ॉन्ट आकार",
+        "grid_narrator_size_label": "वाचक आकार:",
+        "grid_narrator_size_tooltip": "ग्रिड दृश्य में वाचक फ़ॉन्ट आकार",
+        "grid_title_size_label": "शीर्षक आकार:",
+        "grid_title_size_tooltip": "ग्रिड दृश्य में पुस्तक शीर्षक फ़ॉन्ट आकार"
     },
     "hotkeys": {
         "category_playback": "प्लेबैक शॉर्टकट",

@@ -251,7 +251,11 @@
         "confirm": "تأكيد",
         "remove_path_confirm": "هل تريد إزالة المسار المحدد من القائمة؟",
         "path_valid": "تم العثور على المسار: {path}",
-        "path_invalid": "المسار غير موجود: {path}"
+        "path_invalid": "المسار غير موجود: {path}",
+        "tab_scan": "إعدادات الفحص",
+        "tab_tools": "الأدوات",
+        "tab_subtitles": "إعدادات الترجمة",
+        "tab_appearance": "المظهر"
     },
     "dialog": {
         "restart_title": "تغيير اللغة",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "تغيير الطبقة. انقر بزر الماوس الأيمن: الإعدادات",
         "btn_mono_tooltip": "أحادي: مزج القنوات اليسرى واليمنى إلى كلا المخرجين",
         "buttons_separator": "⸺ فاصل المحاذاة (يسار / يمين) ⸺",
-        "buttons_separator_tooltip": "يفصل الأزرار المحاذاة لليسار عن الأزرار المحاذاة لليمين. استخدم الأسهم للنقل."
+        "buttons_separator_tooltip": "يفصل الأزرار المحاذاة لليسار عن الأزرار المحاذاة لليمين. استخدم الأسهم للنقل.",
+        "grid_title_lines_label": "أسطر العنوان:",
+        "grid_title_lines_tooltip": "الحد الأقصى لأسطر عنوان الكتاب في عرض الشبكة",
+        "grid_author_size_label": "حجم المؤلف:",
+        "grid_author_size_tooltip": "حجم خط المؤلف في عرض الشبكة",
+        "grid_narrator_size_label": "حجم الراوي:",
+        "grid_narrator_size_tooltip": "حجم خط الراوي في عرض الشبكة",
+        "grid_title_size_label": "حجم العنوان:",
+        "grid_title_size_tooltip": "حجم خط عنوان الكتاب في عرض الشبكة"
     },
     "hotkeys": {
         "category_playback": "اختصارات التشغيل",

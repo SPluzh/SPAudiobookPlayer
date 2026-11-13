@@ -251,7 +251,11 @@
         "confirm": "Confirmación",
         "remove_path_confirm": "¿Eliminar la ruta seleccionada de la lista?",
         "path_valid": "Ruta encontrada: {path}",
-        "path_invalid": "La ruta no existe: {path}"
+        "path_invalid": "La ruta no existe: {path}",
+        "tab_scan": "Configuración de escaneo",
+        "tab_tools": "Herramientas",
+        "tab_subtitles": "Configuración de subtítulos",
+        "tab_appearance": "Apariencia"
     },
     "dialog": {
         "restart_title": "Cambio de idioma",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Cambio de tono. Clic derecho: Configuración",
         "btn_mono_tooltip": "Mono: mezclar canales izquierdo y derecho a ambas salidas",
         "buttons_separator": "⸺ Separador de alineación (Izquierda / Derecha) ⸺",
-        "buttons_separator_tooltip": "Separa los botones alineados a la izquierda de los alineados a la derecha. Use las flechas para mover."
+        "buttons_separator_tooltip": "Separa los botones alineados a la izquierda de los alineados a la derecha. Use las flechas para mover.",
+        "grid_title_lines_label": "Líneas del título:",
+        "grid_title_lines_tooltip": "Número máximo de líneas para el título del libro en la vista de cuadrícula",
+        "grid_author_size_label": "Tamaño del autor:",
+        "grid_author_size_tooltip": "Tamaño de fuente del autor en la vista de cuadrícula",
+        "grid_narrator_size_label": "Tamaño del narrador:",
+        "grid_narrator_size_tooltip": "Tamaño de fuente del narrador en la vista de cuadrícula",
+        "grid_title_size_label": "Tamaño del título:",
+        "grid_title_size_tooltip": "Tamaño de fuente del título del libro en la vista de cuadrícula"
     },
     "hotkeys": {
         "category_playback": "Atajos de reproducción",

@@ -269,7 +269,11 @@
         "confirm": "Հաստատում",
         "remove_path_confirm": "Հեռացնե՞լ ընտրված ուղին ցանկից:",
         "path_valid": "Ուղին գտնվել է: {path}",
-        "path_invalid": "Ուղին գոյություն չունի: {path}"
+        "path_invalid": "Ուղին գոյություն չունի: {path}",
+        "tab_scan": "Սկանավորման կարգավորումներ",
+        "tab_tools": "Գործիքներ",
+        "tab_subtitles": "Ենթագրերի կարգավորումներ",
+        "tab_appearance": "Արտաքին տեսք"
     },
     "dialog": {
         "restart_title": "Լեզվի փոփոխություն",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Տոնայնության փոփոխություն: RMB՝ Կարգավորումներ",
         "btn_mono_tooltip": "Մոնո՝ ձախ և աջ ալիքների խառնում երկու ելքերին",
         "buttons_separator": "⸺ Հավասարեցման բաժանիչ (Ձախ / Աջ) ⸺",
-        "buttons_separator_tooltip": "Առանձնացնում է ձախ հավասարեցված կոճակները աջ հավասարեցվածներից: Տեղափոխելու համար օգտագործեք սլաքները:"
+        "buttons_separator_tooltip": "Առանձնացնում է ձախ հավասարեցված կոճակները աջ հավասարեցվածներից: Տեղափոխելու համար օգտագործեք սլաքները:",
+        "grid_title_lines_label": "Վերնագրի տողեր.",
+        "grid_title_lines_tooltip": "Գրքի վերնագրի տողերի առավելագույն քանակը ցանցի տեսքում",
+        "grid_author_size_label": "Հեղինակի չափ.",
+        "grid_author_size_tooltip": "Հեղինակի տառաչափը ցանցի տեսքում",
+        "grid_narrator_size_label": "Կարդացողի չափ.",
+        "grid_narrator_size_tooltip": "Կարդացողի տառաչափը ցանցի տեսքում",
+        "grid_title_size_label": "Վերնագրի չափ.",
+        "grid_title_size_tooltip": "Գրքի վերնագրի տառաչափը ցանցի տեսքում"
     },
     "hotkeys": {
         "category_playback": "Նվագարկման դյուրանցումներ",

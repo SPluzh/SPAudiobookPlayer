@@ -251,7 +251,11 @@
         "confirm": "Demande de confirmation",
         "remove_path_confirm": "Supprimer le chemin sélectionné de la liste ?",
         "path_valid": "Chemin trouvé : {path}",
-        "path_invalid": "Le chemin n'existe pas : {path}"
+        "path_invalid": "Le chemin n'existe pas : {path}",
+        "tab_scan": "Paramètres d'analyse",
+        "tab_tools": "Outils",
+        "tab_subtitles": "Paramètres des sous-titres",
+        "tab_appearance": "Apparence"
     },
     "dialog": {
         "restart_title": "Changement de langue",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Changement de pitch. Clic droit : Paramètres",
         "btn_mono_tooltip": "Mono : mélanger les canaux gauche et droit vers les deux sorties",
         "buttons_separator": "⸺ Séparateur d'alignement (Gauche / Droite) ⸺",
-        "buttons_separator_tooltip": "Sépare les boutons alignés à gauche de ceux alignés à droite. Utilisez les flèches pour déplacer."
+        "buttons_separator_tooltip": "Sépare les boutons alignés à gauche de ceux alignés à droite. Utilisez les flèches pour déplacer.",
+        "grid_title_lines_label": "Lignes du titre :",
+        "grid_title_lines_tooltip": "Nombre maximal de lignes pour le titre du livre en vue grille",
+        "grid_author_size_label": "Taille de l'auteur :",
+        "grid_author_size_tooltip": "Taille de police de l'auteur en vue grille",
+        "grid_narrator_size_label": "Taille du narrateur :",
+        "grid_narrator_size_tooltip": "Taille de police du narrateur en vue grille",
+        "grid_title_size_label": "Taille du titre :",
+        "grid_title_size_tooltip": "Taille de police du titre du livre en vue grille"
     },
     "hotkeys": {
         "category_playback": "Raccourcis de lecture",

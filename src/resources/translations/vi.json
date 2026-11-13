@@ -269,7 +269,11 @@
         "confirm": "Xác nhận",
         "remove_path_confirm": "Xóa đường dẫn đã chọn khỏi danh sách?",
         "path_valid": "Đã tìm thấy đường dẫn: {path}",
-        "path_invalid": "Đường dẫn không tồn tại: {path}"
+        "path_invalid": "Đường dẫn không tồn tại: {path}",
+        "tab_scan": "Cài đặt quét",
+        "tab_tools": "Công cụ",
+        "tab_subtitles": "Cài đặt phụ đề",
+        "tab_appearance": "Giao diện"
     },
     "dialog": {
         "restart_title": "Thay đổi ngôn ngữ",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Thay đổi cao độ. RMB: Cài đặt",
         "btn_mono_tooltip": "Mono: trộn kênh trái và phải ra cả hai đầu ra",
         "buttons_separator": "⸺ Dấu phân cách căn lề (Trái / Phải) ⸺",
-        "buttons_separator_tooltip": "Phân tách các nút căn trái với các nút căn phải. Sử dụng mũi tên để di chuyển."
+        "buttons_separator_tooltip": "Phân tách các nút căn trái với các nút căn phải. Sử dụng mũi tên để di chuyển.",
+        "grid_title_lines_label": "Số dòng tiêu đề:",
+        "grid_title_lines_tooltip": "Số dòng tối đa cho tiêu đề sách ở chế độ Lưới",
+        "grid_author_size_label": "Cỡ chữ tác giả:",
+        "grid_author_size_tooltip": "Cỡ chữ tác giả ở chế độ Lưới",
+        "grid_narrator_size_label": "Cỡ chữ người đọc:",
+        "grid_narrator_size_tooltip": "Cỡ chữ người đọc ở chế độ Lưới",
+        "grid_title_size_label": "Cỡ chữ tiêu đề:",
+        "grid_title_size_tooltip": "Cỡ chữ tiêu đề sách ở chế độ Lưới"
     },
     "hotkeys": {
         "category_playback": "Phím tắt Phát lại",

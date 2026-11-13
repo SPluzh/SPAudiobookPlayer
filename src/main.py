@@ -554,7 +554,7 @@ class AudiobookPlayerWindow(QMainWindow):
         self.settings_action = QAction(tr("menu.settings"), self)
         self.settings_action.setIcon(get_icon("menu_settings"))
         self.settings_action.setShortcut("Ctrl+,")
-        self.settings_action.triggered.connect(self.show_settings)
+        self.settings_action.triggered.connect(lambda: self.show_settings(0))
         library_menu.addAction(self.settings_action)
 
         library_menu.addSeparator()
@@ -1116,6 +1116,10 @@ class AudiobookPlayerWindow(QMainWindow):
         self.grid_duration_text_color = self.grid_badge_text_color
         self.grid_duration_font_size = self.grid_badge_font_size
         self.grid_duration_bg_color = self.grid_badge_bg_color
+        self.grid_title_max_lines = config.getint("Appearance", "grid_title_max_lines", fallback=5)
+        self.grid_title_font_size = config.getint("Appearance", "grid_title_font_size", fallback=13)
+        self.grid_author_font_size = config.getint("Appearance", "grid_author_font_size", fallback=12)
+        self.grid_narrator_font_size = config.getint("Appearance", "grid_narrator_font_size", fallback=12)
         set_icon_color(self.icon_color or "#cccccc")
         set_icon_stroke_width(self.icon_thickness)
 
@@ -1550,6 +1554,10 @@ class AudiobookPlayerWindow(QMainWindow):
         config["Appearance"]["grid_badge_text_color"] = getattr(self, "grid_badge_text_color", "")
         config["Appearance"]["grid_badge_font_size"] = str(getattr(self, "grid_badge_font_size", 10))
         config["Appearance"]["grid_badge_bg_color"] = getattr(self, "grid_badge_bg_color", "")
+        config["Appearance"]["grid_title_max_lines"] = str(getattr(self, "grid_title_max_lines", 5))
+        config["Appearance"]["grid_title_font_size"] = str(getattr(self, "grid_title_font_size", 13))
+        config["Appearance"]["grid_author_font_size"] = str(getattr(self, "grid_author_font_size", 12))
+        config["Appearance"]["grid_narrator_font_size"] = str(getattr(self, "grid_narrator_font_size", 12))
         if "Appearance" in config and not config["Appearance"]:
             del config["Appearance"]
 
@@ -2746,86 +2754,8 @@ class AudiobookPlayerWindow(QMainWindow):
             self.setMinimumSize(self.normal_min_width, self.normal_min_height)
 
     def show_appearance_settings(self):
-        """Display the appearance settings dialog to configure accent color, window background color, and preview changes live"""
-        try:
-            from appearance_dialog import AppearanceDialog
-            from styles import StyleManager
-            
-            default_accent = StyleManager.get_default_vars(self.current_theme).get("accent", "#018574")
-            default_window = StyleManager.get_default_vars(self.current_theme).get("bg-main", "#444444")
-            default_bg_dark = StyleManager.get_default_vars(self.current_theme).get("bg-dark", "#373737")
-            default_text = StyleManager.get_default_vars(self.current_theme).get("text", "#eaeaea")
-            default_border = StyleManager.get_default_vars(self.current_theme).get("border", "#808080")
-            default_status_new = StyleManager.get_default_vars(self.current_theme).get("status-error", "#ff6b6b")
-            default_status_started = StyleManager.get_default_vars(self.current_theme).get("status-warning", "#f9ca24")
-            default_status_completed = StyleManager.get_default_vars(self.current_theme).get("status-ok", "#4ecca3")
-            default_cover_progress = StyleManager.get_default_vars(self.current_theme).get("theme-primary", "#2ecc71")
-            
-            dialog = AppearanceDialog(
-                self,
-                current_accent=getattr(self, "accent_color", ""),
-                default_accent=default_accent,
-                current_window=getattr(self, "window_color", ""),
-                default_window=default_window,
-                current_bg_dark=getattr(self, "bg_dark_color", ""),
-                default_bg_dark=default_bg_dark,
-                current_text=getattr(self, "text_color", ""),
-                default_text=default_text,
-                current_border=getattr(self, "border_color", ""),
-                default_border=default_border,
-                current_status_new=getattr(self, "status_new_color", ""),
-                default_status_new=default_status_new,
-                current_status_started=getattr(self, "status_started_color", ""),
-                default_status_started=default_status_started,
-                current_status_completed=getattr(self, "status_completed_color", ""),
-                default_status_completed=default_status_completed,
-                current_icon_color=getattr(self, "icon_color", ""),
-                default_icon_color="#cccccc",
-                current_icon_thickness=getattr(self, "icon_thickness", 2.0),
-                default_icon_thickness=2.0,
-                current_cover_progress=getattr(self, "cover_progress_color", ""),
-                default_cover_progress=default_cover_progress,
-                show_detailed_info=self.show_detailed_info,
-                show_info_progress=self.show_info_progress,
-                show_info_file_count=self.show_info_file_count,
-                show_info_duration=self.show_info_duration,
-                show_info_size=self.show_info_size,
-                show_info_technical=self.show_info_technical,
-                show_info_year_written=self.show_info_year_written,
-                show_info_year_recorded=self.show_info_year_recorded,
-                show_info_language=self.show_info_language,
-                show_visualizer=self.show_visualizer,
-                show_nesting_lines=self.show_nesting_lines,
-                show_status_triangle=self.show_status_triangle,
-                show_statusbar=self.show_statusbar,
-                remember_filter_folders=self.remember_filter_folders,
-                info_order=self.info_order,
-                nesting_lines_single_color=self.nesting_lines_single_color,
-                nesting_lines_color=self.nesting_lines_color,
-                default_nesting_lines_color="#808080",
-                current_grid_show_language=getattr(self, "grid_show_language", False),
-                default_grid_show_language=False,
-                current_grid_badge_text_color=getattr(self, "grid_badge_text_color", getattr(self, "grid_duration_text_color", "")),
-                default_grid_badge_text_color="#FFFFFF",
-                current_grid_badge_font_size=getattr(self, "grid_badge_font_size", getattr(self, "grid_duration_font_size", 10)),
-                default_grid_badge_font_size=10,
-                current_grid_badge_bg_color=getattr(self, "grid_badge_bg_color", getattr(self, "grid_duration_bg_color", "")),
-                default_grid_badge_bg_color="#000000",
-                player_buttons_order=self.player_buttons_order,
-                default_player_buttons_order=DEFAULT_PLAYER_BUTTONS_ORDER,
-                player_buttons_visible=self.player_buttons_visible,
-                default_player_buttons_visible=DEFAULT_PLAYER_BUTTONS_VISIBLE
-            )
-            
-            self.appearance_dialog = dialog
-            
-            dialog.appearance_preview.connect(self.apply_appearance_preview)
-            dialog.appearance_saved.connect(self.save_appearance_colors)
-            
-            dialog.exec()
-            self.appearance_dialog = None
-        except Exception as e:
-            print(f"Error showing appearance settings: {e}")
+        """Display the unified settings dialog opened on the Appearance tab"""
+        self.show_settings(initial_tab=3)
 
     def apply_appearance_preview(self, accent_hex: str, window_hex: str, bg_dark_hex: str, text_hex: str = "", border_hex: str = "",
                                  status_new_hex: str = "", status_started_hex: str = "", status_completed_hex: str = "", icon_hex: str = "",
@@ -2934,6 +2864,10 @@ class AudiobookPlayerWindow(QMainWindow):
                                 badge_text_color=grid_settings.get("grid_badge_text_color", grid_settings["grid_duration_text_color"]),
                                 badge_font_size=grid_settings.get("grid_badge_font_size", grid_settings["grid_duration_font_size"]),
                                 badge_bg_color=grid_settings.get("grid_badge_bg_color", grid_settings["grid_duration_bg_color"]),
+                                title_max_lines=grid_settings.get("grid_title_max_lines"),
+                                title_font_size=grid_settings.get("grid_title_font_size"),
+                                author_font_size=grid_settings.get("grid_author_font_size"),
+                                narrator_font_size=grid_settings.get("grid_narrator_font_size"),
                             )
 
                 # Player control buttons settings preview
@@ -3078,11 +3012,19 @@ class AudiobookPlayerWindow(QMainWindow):
                 self.grid_duration_text_color = self.grid_badge_text_color
                 self.grid_duration_font_size = self.grid_badge_font_size
                 self.grid_duration_bg_color = self.grid_badge_bg_color
+                self.grid_title_max_lines = grid_settings.get("grid_title_max_lines", 5)
+                self.grid_title_font_size = grid_settings.get("grid_title_font_size", 13)
+                self.grid_author_font_size = grid_settings.get("grid_author_font_size", 12)
+                self.grid_narrator_font_size = grid_settings.get("grid_narrator_font_size", 12)
 
                 self.save_setting("Appearance", "grid_show_language", str(self.grid_show_language))
                 self.save_setting("Appearance", "grid_badge_text_color", self.grid_badge_text_color)
                 self.save_setting("Appearance", "grid_badge_font_size", str(self.grid_badge_font_size))
                 self.save_setting("Appearance", "grid_badge_bg_color", self.grid_badge_bg_color)
+                self.save_setting("Appearance", "grid_title_max_lines", str(self.grid_title_max_lines))
+                self.save_setting("Appearance", "grid_title_font_size", str(self.grid_title_font_size))
+                self.save_setting("Appearance", "grid_author_font_size", str(self.grid_author_font_size))
+                self.save_setting("Appearance", "grid_narrator_font_size", str(self.grid_narrator_font_size))
 
                 if hasattr(self, "library_widget") and self.library_widget:
                     if hasattr(self.library_widget, "tile_view") and self.library_widget.tile_view:
@@ -3091,6 +3033,10 @@ class AudiobookPlayerWindow(QMainWindow):
                             badge_text_color=self.grid_badge_text_color,
                             badge_font_size=self.grid_badge_font_size,
                             badge_bg_color=self.grid_badge_bg_color,
+                            title_max_lines=self.grid_title_max_lines,
+                            title_font_size=self.grid_title_font_size,
+                            author_font_size=self.grid_author_font_size,
+                            narrator_font_size=self.grid_narrator_font_size,
                         )
 
             # Save player control buttons settings
@@ -3129,12 +3075,74 @@ class AudiobookPlayerWindow(QMainWindow):
         self.save_setting("Appearance", "accent_color", color_hex)
         self.reload_styles()
 
-    def show_settings(self):
-        """Display the configuration dialog for managing library paths, system binaries, and data preferences"""
+    def show_settings(self, initial_tab: int = 0):
+        """Display the unified configuration dialog for managing library, tools, subtitles, and appearance"""
         from settings_dialog import SettingsDialog
+        from styles import StyleManager
 
-        # Apply blur effect
-        self.apply_blur()
+        theme_vars = StyleManager.get_default_vars(self.current_theme)
+        appearance_kwargs = {
+            "current_accent": getattr(self, "accent_color", ""),
+            "default_accent": theme_vars.get("accent", "#018574"),
+            "current_window": getattr(self, "window_color", ""),
+            "default_window": theme_vars.get("bg-main", "#444444"),
+            "current_bg_dark": getattr(self, "bg_dark_color", ""),
+            "default_bg_dark": theme_vars.get("bg-dark", "#373737"),
+            "current_text": getattr(self, "text_color", ""),
+            "default_text": theme_vars.get("text", "#eaeaea"),
+            "current_border": getattr(self, "border_color", ""),
+            "default_border": theme_vars.get("border", "#808080"),
+            "current_status_new": getattr(self, "status_new_color", ""),
+            "default_status_new": theme_vars.get("status-error", "#ff6b6b"),
+            "current_status_started": getattr(self, "status_started_color", ""),
+            "default_status_started": theme_vars.get("status-warning", "#f9ca24"),
+            "current_status_completed": getattr(self, "status_completed_color", ""),
+            "default_status_completed": theme_vars.get("status-ok", "#4ecca3"),
+            "current_icon_color": getattr(self, "icon_color", ""),
+            "default_icon_color": "#cccccc",
+            "current_icon_thickness": getattr(self, "icon_thickness", 2.0),
+            "default_icon_thickness": 2.0,
+            "current_cover_progress": getattr(self, "cover_progress_color", ""),
+            "default_cover_progress": theme_vars.get("theme-primary", "#2ecc71"),
+            "show_detailed_info": self.show_detailed_info,
+            "show_info_progress": self.show_info_progress,
+            "show_info_file_count": self.show_info_file_count,
+            "show_info_duration": self.show_info_duration,
+            "show_info_size": self.show_info_size,
+            "show_info_technical": self.show_info_technical,
+            "show_info_year_written": self.show_info_year_written,
+            "show_info_year_recorded": self.show_info_year_recorded,
+            "show_info_language": self.show_info_language,
+            "show_visualizer": self.show_visualizer,
+            "show_nesting_lines": self.show_nesting_lines,
+            "show_status_triangle": self.show_status_triangle,
+            "show_statusbar": self.show_statusbar,
+            "remember_filter_folders": self.remember_filter_folders,
+            "info_order": self.info_order,
+            "nesting_lines_single_color": self.nesting_lines_single_color,
+            "nesting_lines_color": self.nesting_lines_color,
+            "default_nesting_lines_color": "#808080",
+            "current_grid_show_language": getattr(self, "grid_show_language", False),
+            "default_grid_show_language": False,
+            "current_grid_badge_text_color": getattr(self, "grid_badge_text_color", getattr(self, "grid_duration_text_color", "")),
+            "default_grid_badge_text_color": "#FFFFFF",
+            "current_grid_badge_font_size": getattr(self, "grid_badge_font_size", getattr(self, "grid_duration_font_size", 10)),
+            "default_grid_badge_font_size": 10,
+            "current_grid_badge_bg_color": getattr(self, "grid_badge_bg_color", getattr(self, "grid_duration_bg_color", "")),
+            "default_grid_badge_bg_color": "#000000",
+            "current_grid_title_max_lines": getattr(self, "grid_title_max_lines", 5),
+            "default_grid_title_max_lines": 5,
+            "current_grid_title_font_size": getattr(self, "grid_title_font_size", 13),
+            "default_grid_title_font_size": 13,
+            "current_grid_author_font_size": getattr(self, "grid_author_font_size", 12),
+            "default_grid_author_font_size": 12,
+            "current_grid_narrator_font_size": getattr(self, "grid_narrator_font_size", 12),
+            "default_grid_narrator_font_size": 12,
+            "player_buttons_order": self.player_buttons_order,
+            "default_player_buttons_order": DEFAULT_PLAYER_BUTTONS_ORDER,
+            "player_buttons_visible": self.player_buttons_visible,
+            "default_player_buttons_visible": DEFAULT_PLAYER_BUTTONS_VISIBLE,
+        }
 
         dialog = SettingsDialog(
             self,
@@ -3146,7 +3154,10 @@ class AudiobookPlayerWindow(QMainWindow):
             subtitle_target_lang=self.subtitle_target_lang,
             subtitle_translation_provider=self.subtitle_translation_provider,
             excluded_paths=getattr(self, "excluded_library_paths", None),
+            appearance_kwargs=appearance_kwargs,
+            initial_tab=initial_tab,
         )
+        self.appearance_dialog = dialog
 
         def on_paths_saved(all_paths, excluded_paths):
             self.library_paths = all_paths
@@ -3215,9 +3226,11 @@ class AudiobookPlayerWindow(QMainWindow):
         dialog.opus_workers_changed.connect(on_opus_workers_changed)
         dialog.subtitle_target_lang_changed.connect(on_subtitle_target_lang_changed)
         dialog.subtitle_translation_provider_changed.connect(on_subtitle_translation_provider_changed)
+        dialog.appearance_preview.connect(self.apply_appearance_preview)
+        dialog.appearance_saved.connect(self.save_appearance_colors)
 
         dialog.exec()
-        self.remove_blur()
+        self.appearance_dialog = None
 
         if conversion_performed:
             self.on_opus_conversion_complete()

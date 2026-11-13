@@ -269,7 +269,11 @@
         "confirm": "Confirmation",
         "remove_path_confirm": "Remove selected path from list?",
         "path_valid": "Path found: {path}",
-        "path_invalid": "Path does not exist: {path}"
+        "path_invalid": "Path does not exist: {path}",
+        "tab_scan": "Scan Settings",
+        "tab_tools": "Tools",
+        "tab_subtitles": "Subtitle Settings",
+        "tab_appearance": "Appearance"
     },
     "dialog": {
         "restart_title": "Language Change",
@@ -679,6 +683,14 @@
         "btn_compressor_tooltip": "Dynamic range audio compressor",
         "btn_noise_suppression_tooltip": "Noise suppression and speech filter",
         "btn_pitch_tooltip": "Pitch shift without changing playback speed",
-        "btn_mono_tooltip": "Downmix stereo audio to mono"
+        "btn_mono_tooltip": "Downmix stereo audio to mono",
+        "grid_title_lines_label": "Title Lines:",
+        "grid_title_lines_tooltip": "Maximum number of lines for the book title in Grid View",
+        "grid_author_size_label": "Author Size:",
+        "grid_author_size_tooltip": "Author font size in Grid View",
+        "grid_narrator_size_label": "Narrator Size:",
+        "grid_narrator_size_tooltip": "Narrator font size in Grid View",
+        "grid_title_size_label": "Title Size:",
+        "grid_title_size_tooltip": "Book title font size in Grid View"
     }
 }

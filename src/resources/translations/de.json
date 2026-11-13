@@ -251,7 +251,11 @@
         "confirm": "Bestätigung",
         "remove_path_confirm": "Ausgewählten Pfad aus der Liste entfernen?",
         "path_valid": "Pfad gefunden: {path}",
-        "path_invalid": "Pfad existiert nicht: {path}"
+        "path_invalid": "Pfad existiert nicht: {path}",
+        "tab_scan": "Scan-Einstellungen",
+        "tab_tools": "Werkzeuge",
+        "tab_subtitles": "Untertitel-Einstellungen",
+        "tab_appearance": "Erscheinungsbild"
     },
     "dialog": {
         "restart_title": "Sprachänderung",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Tonhöhenverschiebung. Rechtsklick: Einstellungen",
         "btn_mono_tooltip": "Mono: Linken und rechten Kanal zu beiden Ausgängen mischen",
         "buttons_separator": "⸺ Ausrichtungs-Trennzeichen (Links / Rechts) ⸺",
-        "buttons_separator_tooltip": "Trennt linksbündige Schaltflächen von rechtsbündigen Schaltflächen. Verwenden Sie die Pfeile zum Verschieben."
+        "buttons_separator_tooltip": "Trennt linksbündige Schaltflächen von rechtsbündigen Schaltflächen. Verwenden Sie die Pfeile zum Verschieben.",
+        "grid_title_lines_label": "Titelzeilen:",
+        "grid_title_lines_tooltip": "Maximale Zeilenanzahl für den Buchtitel in der Rasteransicht",
+        "grid_author_size_label": "Autor-Größe:",
+        "grid_author_size_tooltip": "Schriftgröße des Autors in der Rasteransicht",
+        "grid_narrator_size_label": "Sprecher-Größe:",
+        "grid_narrator_size_tooltip": "Schriftgröße des Sprechers in der Rasteransicht",
+        "grid_title_size_label": "Titelgröße:",
+        "grid_title_size_tooltip": "Schriftgröße des Buchtitels in der Rasteransicht"
     },
     "hotkeys": {
         "category_playback": "Wiedergabe-Tastenkombinationen",

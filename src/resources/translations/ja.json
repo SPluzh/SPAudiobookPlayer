@@ -251,7 +251,11 @@
         "confirm": "確認",
         "remove_path_confirm": "選択したパスをリストから削除しますか？",
         "path_valid": "パスが見つかりました: {path}",
-        "path_invalid": "パスが存在しません: {path}"
+        "path_invalid": "パスが存在しません: {path}",
+        "tab_scan": "スキャン設定",
+        "tab_tools": "ツール",
+        "tab_subtitles": "字幕設定",
+        "tab_appearance": "外観"
     },
     "dialog": {
         "restart_title": "言語の変更",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "ピッチシフト。右クリック：設定",
         "btn_mono_tooltip": "モノラル：左右のチャンネルを両方の出力にミックス",
         "buttons_separator": "⸺ 配置スペーサー（左揃え / 右揃え）⸺",
-        "buttons_separator_tooltip": "左揃えのボタンと右揃えのボタンを区切ります。矢印を使用して移動します。"
+        "buttons_separator_tooltip": "左揃えのボタンと右揃えのボタンを区切ります。矢印を使用して移動します。",
+        "grid_title_lines_label": "タイトル行数:",
+        "grid_title_lines_tooltip": "グリッド表示での本のタイトルの最大行数",
+        "grid_author_size_label": "著者サイズ:",
+        "grid_author_size_tooltip": "グリッド表示での著者フォントサイズ",
+        "grid_narrator_size_label": "ナレーターサイズ:",
+        "grid_narrator_size_tooltip": "グリッド表示でのナレーターフォントサイズ",
+        "grid_title_size_label": "タイトルサイズ:",
+        "grid_title_size_tooltip": "グリッド表示での本のタイトルのフォントサイズ"
     },
     "hotkeys": {
         "category_playback": "再生ショートカット",

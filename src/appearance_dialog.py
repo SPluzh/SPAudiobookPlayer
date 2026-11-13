@@ -155,14 +155,16 @@ class ColorPickerDialog(QDialog):
         self.preview_box.setStyleSheet(f"background-color: {self.color.name()};")
 
 
-class AppearanceDialog(QDialog):
-    """Compact appearance settings dialog with custom color picker fields and Hex inputs for accent, window background, and secondary background"""
+class AppearanceSettingsWidget(QWidget):
+    """Embeddable appearance settings widget with custom color picker fields and Hex inputs for accent, window background, and secondary background"""
     
     # Signals
     accent_preview = pyqtSignal(str)       # Keeping for backward compatibility
     accent_saved = pyqtSignal(str)         # Keeping for backward compatibility
     appearance_preview = pyqtSignal(str, str, str, str, str, str, str, str, str, str, float) # Emits (accent, window, bg_dark, text, border, status_new, status_started, status_completed, icon_color, cover_progress, icon_thickness)
     appearance_saved = pyqtSignal(str, str, str, str, str, str, str, str, str, str, float)   # Emits (accent, window, bg_dark, text, border, status_new, status_started, status_completed, icon_color, cover_progress, icon_thickness)
+    accepted_requested = pyqtSignal()
+    rejected_requested = pyqtSignal()
     
     def __init__(self, parent=None, current_accent="", default_accent="", current_window="", default_window="", current_bg_dark="", default_bg_dark="", current_text="", default_text="", current_border="", default_border="",
                  current_status_new="", default_status_new="", current_status_started="", default_status_started="", current_status_completed="", default_status_completed="",
@@ -187,14 +189,18 @@ class AppearanceDialog(QDialog):
                  current_grid_duration_text_color=None, default_grid_duration_text_color=None,
                  current_grid_duration_font_size=None, default_grid_duration_font_size=None,
                  current_grid_duration_bg_color=None, default_grid_duration_bg_color=None,
+                 current_grid_title_max_lines=5, default_grid_title_max_lines=5,
+                 current_grid_title_font_size=13, default_grid_title_font_size=13,
+                 current_grid_author_font_size=12, default_grid_author_font_size=12,
+                 current_grid_narrator_font_size=12, default_grid_narrator_font_size=12,
                  player_buttons_order="timer,id3,subtitles,auto_rewind,bookmarks,separator,volume_boost,deesser,compressor,noise_suppression,pitch,mono",
                  default_player_buttons_order="timer,id3,subtitles,auto_rewind,bookmarks,separator,volume_boost,deesser,compressor,noise_suppression,pitch,mono",
                  player_buttons_visible="timer,id3,subtitles,auto_rewind,bookmarks,volume_boost,deesser,compressor,noise_suppression,pitch,mono",
-                 default_player_buttons_visible="timer,id3,subtitles,auto_rewind,bookmarks,volume_boost,deesser,compressor,noise_suppression,pitch,mono"):
-        """Initialize appearance settings dialog"""
+                 default_player_buttons_visible="timer,id3,subtitles,auto_rewind,bookmarks,volume_boost,deesser,compressor,noise_suppression,pitch,mono",
+                 embedded: bool = False):
+        """Initialize appearance settings widget"""
         super().__init__(parent)
-        self.setWindowTitle(tr("appearance.title"))
-        self.setMinimumSize(780, 670)
+        self.embedded = embedded
         
         # Keep track of original, current, and default values
         self.original_accent = current_accent
@@ -365,6 +371,22 @@ class AppearanceDialog(QDialog):
         self.default_grid_duration_bg_color = self.default_grid_badge_bg_color
         self.current_grid_duration_bg_color = self.current_grid_badge_bg_color
 
+        self.original_grid_title_max_lines = max(1, min(10, int(current_grid_title_max_lines)))
+        self.default_grid_title_max_lines = max(1, min(10, int(default_grid_title_max_lines)))
+        self.current_grid_title_max_lines = self.original_grid_title_max_lines
+
+        self.original_grid_title_font_size = max(7, min(24, int(current_grid_title_font_size)))
+        self.default_grid_title_font_size = max(7, min(24, int(default_grid_title_font_size)))
+        self.current_grid_title_font_size = self.original_grid_title_font_size
+
+        self.original_grid_author_font_size = max(7, min(20, int(current_grid_author_font_size)))
+        self.default_grid_author_font_size = max(7, min(20, int(default_grid_author_font_size)))
+        self.current_grid_author_font_size = self.original_grid_author_font_size
+
+        self.original_grid_narrator_font_size = max(7, min(20, int(current_grid_narrator_font_size)))
+        self.default_grid_narrator_font_size = max(7, min(20, int(default_grid_narrator_font_size)))
+        self.current_grid_narrator_font_size = self.original_grid_narrator_font_size
+
         # Player control buttons states
         self.player_button_keys = [
             "timer", "id3", "subtitles", "auto_rewind", "bookmarks",
@@ -401,7 +423,7 @@ class AppearanceDialog(QDialog):
     def init_ui(self):
         main_layout = QVBoxLayout(self)
         main_layout.setSpacing(10)
-        main_layout.setContentsMargins(12, 12, 12, 12)
+        main_layout.setContentsMargins(0, 0, 0, 0) if self.embedded else main_layout.setContentsMargins(12, 12, 12, 12)
         
         # Scroll area for settings contents
         scroll = QScrollArea()
@@ -932,6 +954,78 @@ class AppearanceDialog(QDialog):
         self.grid_badge_bg_hex_input.textChanged.connect(self.on_grid_badge_bg_hex_changed)
         grid_opts_layout.addWidget(self.grid_badge_bg_hex_input, 2, 2)
 
+        # 4. Title Max Lines
+        self.grid_title_lines_title_label = QLabel(tr("appearance.grid_title_lines_label"))
+        title_lines_tooltip = tr("appearance.grid_title_lines_tooltip")
+        self.grid_title_lines_title_label.setToolTip(title_lines_tooltip)
+        grid_opts_layout.addWidget(self.grid_title_lines_title_label, 3, 0)
+
+        self.grid_title_lines_slider = QSlider(Qt.Orientation.Horizontal)
+        self.grid_title_lines_slider.setObjectName("gridTitleLinesSlider")
+        self.grid_title_lines_slider.setRange(1, 10)
+        self.grid_title_lines_slider.setToolTip(title_lines_tooltip)
+        self.grid_title_lines_slider.valueChanged.connect(self.on_grid_title_lines_changed)
+        grid_opts_layout.addWidget(self.grid_title_lines_slider, 3, 1, 1, 3)
+
+        self.grid_title_lines_label = QLabel()
+        self.grid_title_lines_label.setFixedWidth(50)
+        self.grid_title_lines_label.setToolTip(title_lines_tooltip)
+        grid_opts_layout.addWidget(self.grid_title_lines_label, 3, 4)
+
+        # 5. Title Font Size
+        self.grid_title_size_title_label = QLabel(tr("appearance.grid_title_size_label"))
+        title_size_tooltip = tr("appearance.grid_title_size_tooltip")
+        self.grid_title_size_title_label.setToolTip(title_size_tooltip)
+        grid_opts_layout.addWidget(self.grid_title_size_title_label, 4, 0)
+
+        self.grid_title_size_slider = QSlider(Qt.Orientation.Horizontal)
+        self.grid_title_size_slider.setObjectName("gridTitleSizeSlider")
+        self.grid_title_size_slider.setRange(7, 24)
+        self.grid_title_size_slider.setToolTip(title_size_tooltip)
+        self.grid_title_size_slider.valueChanged.connect(self.on_grid_title_size_changed)
+        grid_opts_layout.addWidget(self.grid_title_size_slider, 4, 1, 1, 3)
+
+        self.grid_title_size_label = QLabel()
+        self.grid_title_size_label.setFixedWidth(50)
+        self.grid_title_size_label.setToolTip(title_size_tooltip)
+        grid_opts_layout.addWidget(self.grid_title_size_label, 4, 4)
+
+        # 6. Author Font Size
+        self.grid_author_size_title_label = QLabel(tr("appearance.grid_author_size_label"))
+        author_size_tooltip = tr("appearance.grid_author_size_tooltip")
+        self.grid_author_size_title_label.setToolTip(author_size_tooltip)
+        grid_opts_layout.addWidget(self.grid_author_size_title_label, 5, 0)
+
+        self.grid_author_size_slider = QSlider(Qt.Orientation.Horizontal)
+        self.grid_author_size_slider.setObjectName("gridAuthorSizeSlider")
+        self.grid_author_size_slider.setRange(7, 20)
+        self.grid_author_size_slider.setToolTip(author_size_tooltip)
+        self.grid_author_size_slider.valueChanged.connect(self.on_grid_author_size_changed)
+        grid_opts_layout.addWidget(self.grid_author_size_slider, 5, 1, 1, 3)
+
+        self.grid_author_size_label = QLabel()
+        self.grid_author_size_label.setFixedWidth(50)
+        self.grid_author_size_label.setToolTip(author_size_tooltip)
+        grid_opts_layout.addWidget(self.grid_author_size_label, 5, 4)
+
+        # 7. Narrator Font Size
+        self.grid_narrator_size_title_label = QLabel(tr("appearance.grid_narrator_size_label"))
+        narrator_size_tooltip = tr("appearance.grid_narrator_size_tooltip")
+        self.grid_narrator_size_title_label.setToolTip(narrator_size_tooltip)
+        grid_opts_layout.addWidget(self.grid_narrator_size_title_label, 6, 0)
+
+        self.grid_narrator_size_slider = QSlider(Qt.Orientation.Horizontal)
+        self.grid_narrator_size_slider.setObjectName("gridNarratorSizeSlider")
+        self.grid_narrator_size_slider.setRange(7, 20)
+        self.grid_narrator_size_slider.setToolTip(narrator_size_tooltip)
+        self.grid_narrator_size_slider.valueChanged.connect(self.on_grid_narrator_size_changed)
+        grid_opts_layout.addWidget(self.grid_narrator_size_slider, 6, 1, 1, 3)
+
+        self.grid_narrator_size_label = QLabel()
+        self.grid_narrator_size_label.setFixedWidth(50)
+        self.grid_narrator_size_label.setToolTip(narrator_size_tooltip)
+        grid_opts_layout.addWidget(self.grid_narrator_size_label, 6, 4)
+
         grid_opts_layout.setColumnStretch(3, 1)
 
         # Aliases for backward compatibility in tests and external code
@@ -1028,32 +1122,37 @@ class AppearanceDialog(QDialog):
         left_layout.addWidget(group_interface)
         left_layout.addStretch()
         
-        # Action Buttons (Default / Cancel / Save) at the bottom
-        actions_layout = QHBoxLayout()
-        actions_layout.setSpacing(8)
-        actions_layout.setContentsMargins(0, 4, 0, 0)
-        
-        self.default_btn = QPushButton(tr("appearance.default_btn"))
-        self.default_btn.setObjectName("defaultColorBtn")
-        self.default_btn.setFixedHeight(28)
-        self.default_btn.clicked.connect(self.reset_to_default)
-        actions_layout.addWidget(self.default_btn, 1)
-        
-        self.cancel_button = QPushButton(tr("appearance.cancel_btn"))
-        self.cancel_button.setObjectName("cancelBtn")
-        self.cancel_button.setIcon(get_icon("cancel") or get_icon("close"))
-        self.cancel_button.setFixedHeight(28)
-        self.cancel_button.clicked.connect(self.reject)
-        actions_layout.addWidget(self.cancel_button, 1)
-        
-        self.save_button = QPushButton(tr("appearance.save_btn"))
-        self.save_button.setObjectName("saveBtn")
-        self.save_button.setIcon(get_icon("save"))
-        self.save_button.setFixedHeight(28)
-        self.save_button.clicked.connect(self.accept)
-        actions_layout.addWidget(self.save_button, 1)
-        
-        main_layout.addLayout(actions_layout)
+        # Action Buttons (Default, and Cancel / Save when standalone) at the bottom
+        if self.embedded:
+            self.default_btn = None
+            self.cancel_button = None
+            self.save_button = None
+        else:
+            actions_layout = QHBoxLayout()
+            actions_layout.setSpacing(8)
+            actions_layout.setContentsMargins(0, 4, 0, 0)
+            
+            self.default_btn = QPushButton(tr("appearance.default_btn"))
+            self.default_btn.setObjectName("defaultColorBtn")
+            self.default_btn.setFixedHeight(28)
+            self.default_btn.clicked.connect(self.reset_to_default)
+            actions_layout.addWidget(self.default_btn, 1)
+
+            self.cancel_button = QPushButton(tr("appearance.cancel_btn"))
+            self.cancel_button.setObjectName("cancelBtn")
+            self.cancel_button.setIcon(get_icon("cancel") or get_icon("close"))
+            self.cancel_button.setFixedHeight(28)
+            self.cancel_button.clicked.connect(self.rejected_requested.emit)
+            actions_layout.addWidget(self.cancel_button, 1)
+            
+            self.save_button = QPushButton(tr("appearance.save_btn"))
+            self.save_button.setObjectName("saveBtn")
+            self.save_button.setIcon(get_icon("save"))
+            self.save_button.setFixedHeight(28)
+            self.save_button.clicked.connect(self.accepted_requested.emit)
+            actions_layout.addWidget(self.save_button, 1)
+            
+            main_layout.addLayout(actions_layout)
         
         # Aliases for backward compatibility
         self.hex_input = self.accent_hex_input
@@ -1085,6 +1184,10 @@ class AppearanceDialog(QDialog):
         self.update_ui_from_grid_badge_text_color(self.current_grid_badge_text_color)
         self.update_ui_from_grid_badge_bg_color(self.current_grid_badge_bg_color)
         self.update_ui_from_grid_badge_font_size(self.current_grid_badge_font_size)
+        self.update_ui_from_grid_title_max_lines(self.current_grid_title_max_lines)
+        self.update_ui_from_grid_title_font_size(self.current_grid_title_font_size)
+        self.update_ui_from_grid_author_font_size(self.current_grid_author_font_size)
+        self.update_ui_from_grid_narrator_font_size(self.current_grid_narrator_font_size)
         self.update_checkboxes_ui()
         self.update_ui_from_icon_thickness(self.current_icon_thickness)
         
@@ -1128,6 +1231,8 @@ class AppearanceDialog(QDialog):
             self.cancel_button.setIcon(get_icon("cancel") or get_icon("close"))
         if hasattr(self, "save_button") and self.save_button:
             self.save_button.setIcon(get_icon("save"))
+        if self.embedded and self.parent() and hasattr(self.parent(), "reload_icons"):
+            self.parent().reload_icons()
 
     def get_tooltip_qss(self):
         bg = self.current_bg_dark if self.current_bg_dark else "#373737"
@@ -1218,6 +1323,42 @@ class AppearanceDialog(QDialog):
         try:
             self.grid_badge_size_slider.setValue(size)
             self.grid_badge_size_label.setText(f"{size} px")
+        finally:
+            self.updating_ui = False
+
+    def update_ui_from_grid_title_max_lines(self, lines: int):
+        """Synchronize grid title max lines slider and value label"""
+        self.updating_ui = True
+        try:
+            self.grid_title_lines_slider.setValue(lines)
+            self.grid_title_lines_label.setText(str(lines))
+        finally:
+            self.updating_ui = False
+
+    def update_ui_from_grid_title_font_size(self, size: int):
+        """Synchronize grid title font size slider and value label"""
+        self.updating_ui = True
+        try:
+            self.grid_title_size_slider.setValue(size)
+            self.grid_title_size_label.setText(f"{size} px")
+        finally:
+            self.updating_ui = False
+
+    def update_ui_from_grid_author_font_size(self, size: int):
+        """Synchronize grid author font size slider and value label"""
+        self.updating_ui = True
+        try:
+            self.grid_author_size_slider.setValue(size)
+            self.grid_author_size_label.setText(f"{size} px")
+        finally:
+            self.updating_ui = False
+
+    def update_ui_from_grid_narrator_font_size(self, size: int):
+        """Synchronize grid narrator font size slider and value label"""
+        self.updating_ui = True
+        try:
+            self.grid_narrator_size_slider.setValue(size)
+            self.grid_narrator_size_label.setText(f"{size} px")
         finally:
             self.updating_ui = False
 
@@ -1835,6 +1976,38 @@ class AppearanceDialog(QDialog):
         self.grid_badge_size_label.setText(f"{value} px")
         self.emit_preview()
 
+    def on_grid_title_lines_changed(self, value: int):
+        """Update grid title max lines and emit preview"""
+        if self.updating_ui:
+            return
+        self.current_grid_title_max_lines = value
+        self.grid_title_lines_label.setText(str(value))
+        self.emit_preview()
+
+    def on_grid_title_size_changed(self, value: int):
+        """Update grid title font size and emit preview"""
+        if self.updating_ui:
+            return
+        self.current_grid_title_font_size = value
+        self.grid_title_size_label.setText(f"{value} px")
+        self.emit_preview()
+
+    def on_grid_author_size_changed(self, value: int):
+        """Update grid author font size and emit preview"""
+        if self.updating_ui:
+            return
+        self.current_grid_author_font_size = value
+        self.grid_author_size_label.setText(f"{value} px")
+        self.emit_preview()
+
+    def on_grid_narrator_size_changed(self, value: int):
+        """Update grid narrator font size and emit preview"""
+        if self.updating_ui:
+            return
+        self.current_grid_narrator_font_size = value
+        self.grid_narrator_size_label.setText(f"{value} px")
+        self.emit_preview()
+
     on_grid_lang_text_hex_changed = on_grid_badge_text_hex_changed
     on_grid_lang_bg_hex_changed = on_grid_badge_bg_hex_changed
     on_grid_duration_text_hex_changed = on_grid_badge_text_hex_changed
@@ -1918,6 +2091,14 @@ class AppearanceDialog(QDialog):
         self.update_ui_from_grid_badge_text_color(self.default_grid_badge_text_color)
         self.update_ui_from_grid_badge_bg_color(self.default_grid_badge_bg_color)
         self.update_ui_from_grid_badge_font_size(self.default_grid_badge_font_size)
+        self.current_grid_title_max_lines = self.default_grid_title_max_lines
+        self.current_grid_title_font_size = self.default_grid_title_font_size
+        self.current_grid_author_font_size = self.default_grid_author_font_size
+        self.current_grid_narrator_font_size = self.default_grid_narrator_font_size
+        self.update_ui_from_grid_title_max_lines(self.default_grid_title_max_lines)
+        self.update_ui_from_grid_title_font_size(self.default_grid_title_font_size)
+        self.update_ui_from_grid_author_font_size(self.default_grid_author_font_size)
+        self.update_ui_from_grid_narrator_font_size(self.default_grid_narrator_font_size)
 
         # Reset player control buttons to default
         self.current_player_buttons_order = self.default_player_buttons_order
@@ -1928,8 +2109,8 @@ class AppearanceDialog(QDialog):
         self.emit_preview()
         self.accent_preview.emit(self.default_accent)
         
-    def accept(self):
-        """Save and close the dialog"""
+    def save_changes(self):
+        """Emit saved appearance values"""
         saved_accent = self.current_accent
         if saved_accent.lower() == self.default_accent.lower():
             saved_accent = ""
@@ -1975,10 +2156,9 @@ class AppearanceDialog(QDialog):
                                    saved_icon_color, saved_cover_progress, self.current_icon_thickness)
         # Also emit old compatibility signal
         self.accent_saved.emit(saved_accent)
-        super().accept()
         
-    def reject(self):
-        """Revert preview changes and close the dialog"""
+    def revert_changes(self):
+        """Revert preview changes back to original values"""
         self.current_accent = self.original_accent
         self.current_window = self.original_window
         self.current_bg_dark = self.original_bg_dark
@@ -2040,6 +2220,14 @@ class AppearanceDialog(QDialog):
         self.update_ui_from_grid_badge_text_color(self.current_grid_badge_text_color)
         self.update_ui_from_grid_badge_bg_color(self.current_grid_badge_bg_color)
         self.update_ui_from_grid_badge_font_size(self.current_grid_badge_font_size)
+        self.current_grid_title_max_lines = self.original_grid_title_max_lines
+        self.current_grid_title_font_size = self.original_grid_title_font_size
+        self.current_grid_author_font_size = self.original_grid_author_font_size
+        self.current_grid_narrator_font_size = self.original_grid_narrator_font_size
+        self.update_ui_from_grid_title_max_lines(self.current_grid_title_max_lines)
+        self.update_ui_from_grid_title_font_size(self.current_grid_title_font_size)
+        self.update_ui_from_grid_author_font_size(self.current_grid_author_font_size)
+        self.update_ui_from_grid_narrator_font_size(self.current_grid_narrator_font_size)
 
         # Revert player control buttons to original
         self.current_player_buttons_order = self.original_player_buttons_order
@@ -2050,7 +2238,6 @@ class AppearanceDialog(QDialog):
         self.emit_preview()
         # Also emit old compatibility signal
         self.accent_preview.emit(self.original_accent)
-        super().reject()
 
     def populate_info_list(self, keys):
         old_updating = self.updating_ui
@@ -2374,6 +2561,10 @@ class AppearanceDialog(QDialog):
             "grid_duration_text_color": self.current_grid_badge_text_color,
             "grid_duration_font_size": self.current_grid_badge_font_size,
             "grid_duration_bg_color": self.current_grid_badge_bg_color,
+            "grid_title_max_lines": self.current_grid_title_max_lines,
+            "grid_title_font_size": self.current_grid_title_font_size,
+            "grid_author_font_size": self.current_grid_author_font_size,
+            "grid_narrator_font_size": self.current_grid_narrator_font_size,
         }
 
     def get_buttons_settings(self) -> dict:
@@ -2382,3 +2573,46 @@ class AppearanceDialog(QDialog):
             "player_buttons_order": self.current_player_buttons_order,
             "player_buttons_visible": self.current_player_buttons_visible,
         }
+
+
+class AppearanceDialog(QDialog):
+    """Standalone appearance settings dialog wrapping AppearanceSettingsWidget"""
+
+    accent_preview = pyqtSignal(str)
+    accent_saved = pyqtSignal(str)
+    appearance_preview = pyqtSignal(str, str, str, str, str, str, str, str, str, str, float)
+    appearance_saved = pyqtSignal(str, str, str, str, str, str, str, str, str, str, float)
+
+    def __init__(self, parent=None, **kwargs):
+        super().__init__(parent)
+        self.setWindowTitle(tr("appearance.title"))
+        self.setMinimumSize(780, 670)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.widget = AppearanceSettingsWidget(parent=self, embedded=False, **kwargs)
+        layout.addWidget(self.widget)
+
+        self.widget.accent_preview.connect(self.accent_preview)
+        self.widget.accent_saved.connect(self.accent_saved)
+        self.widget.appearance_preview.connect(self.appearance_preview)
+        self.widget.appearance_saved.connect(self.appearance_saved)
+        self.widget.accepted_requested.connect(self.accept)
+        self.widget.rejected_requested.connect(self.reject)
+
+    def accept(self):
+        self.widget.save_changes()
+        super().accept()
+
+    def reject(self):
+        self.widget.revert_changes()
+        super().reject()
+
+    def __getattr__(self, name):
+        return getattr(self.widget, name)
+
+    def __setattr__(self, name, value):
+        if name != "widget" and "widget" in self.__dict__ and hasattr(self.widget, name):
+            setattr(self.widget, name, value)
+        else:
+            super().__setattr__(name, value)

@@ -251,7 +251,11 @@
         "confirm": "确认",
         "remove_path_confirm": "是否从列表中删除选定路径？",
         "path_valid": "找到路径: {path}",
-        "path_invalid": "路径不存在: {path}"
+        "path_invalid": "路径不存在: {path}",
+        "tab_scan": "扫描设置",
+        "tab_tools": "工具",
+        "tab_subtitles": "字幕设置",
+        "tab_appearance": "外观"
     },
     "dialog": {
         "restart_title": "更改语言",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "移调。右键：设置",
         "btn_mono_tooltip": "单声道：将左右声道混合到两个输出",
         "buttons_separator": "⸺ 对齐分隔符（左侧 / 右侧）⸺",
-        "buttons_separator_tooltip": "分隔左对齐按钮和右对齐按钮。使用箭头按钮移动。"
+        "buttons_separator_tooltip": "分隔左对齐按钮和右对齐按钮。使用箭头按钮移动。",
+        "grid_title_lines_label": "标题行数:",
+        "grid_title_lines_tooltip": "网格视图中书名的最大行数",
+        "grid_author_size_label": "作者字号:",
+        "grid_author_size_tooltip": "网格视图中作者字体大小",
+        "grid_narrator_size_label": "播音字号:",
+        "grid_narrator_size_tooltip": "网格视图中播音字体大小",
+        "grid_title_size_label": "标题字号:",
+        "grid_title_size_tooltip": "网格视图中书名字体大小"
     },
     "hotkeys": {
         "category_playback": "播放快捷键",

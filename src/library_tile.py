@@ -1580,6 +1580,10 @@ class VirtualTileCanvas(QWidget):
         self.cover_loader.start()
 
         self.cover_cache = {}
+        self.grid_title_max_lines = TILE_TITLE_MAX_LINES
+        self.grid_title_font_size = 13
+        self.grid_author_font_size = 12
+        self.grid_narrator_font_size = 12
 
     def cleanup(self):
         """Clean up background threads and resources before shutdown"""
@@ -1741,6 +1745,10 @@ class VirtualTileCanvas(QWidget):
             icon_size,
             tile_w,
             getattr(StyleManager, "current_theme", None),
+            self.grid_title_max_lines,
+            self.grid_title_font_size,
+            self.grid_author_font_size,
+            self.grid_narrator_font_size,
         )
         if book.get("_height_cache_key") == cache_key:
             return book["_content_height"]
@@ -1753,10 +1761,10 @@ class VirtualTileCanvas(QWidget):
         if title:
             font, _ = StyleManager.get_theme_property("delegate_title")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(13)
+            f.setPixelSize(self.grid_title_font_size)
             fm = QFontMetrics(f)
             _, title_height = _compute_tile_title_layout(
-                title, f, fm, available_width
+                title, f, fm, available_width, max_lines=self.grid_title_max_lines
             )
             last_bottom = text_offset_y + title_height
             text_offset_y += title_height + 4
@@ -1765,7 +1773,7 @@ class VirtualTileCanvas(QWidget):
         if author:
             font, _ = StyleManager.get_theme_property("delegate_author")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(11)
+            f.setPixelSize(self.grid_author_font_size)
             fm = QFontMetrics(f)
             last_bottom = text_offset_y + fm.height()
             text_offset_y += fm.height() + 2
@@ -1774,7 +1782,7 @@ class VirtualTileCanvas(QWidget):
         if narrator:
             font, _ = StyleManager.get_theme_property("delegate_narrator")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(11)
+            f.setPixelSize(self.grid_narrator_font_size)
             fm = QFontMetrics(f)
             last_bottom = text_offset_y + fm.height()
             text_offset_y += fm.height() + 2
@@ -2005,10 +2013,10 @@ class VirtualTileCanvas(QWidget):
         if title:
             font, _ = StyleManager.get_theme_property("delegate_title")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(13)
+            f.setPixelSize(self.grid_title_font_size)
             fm = QFontMetrics(f)
             _, title_height = _compute_tile_title_layout(
-                title, f, fm, available_width
+                title, f, fm, available_width, max_lines=self.grid_title_max_lines
             )
             text_y += title_height + 4
 
@@ -2016,7 +2024,7 @@ class VirtualTileCanvas(QWidget):
         if author:
             font, _ = StyleManager.get_theme_property("delegate_author")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(11)
+            f.setPixelSize(self.grid_author_font_size)
             fm = QFontMetrics(f)
             text_y += fm.height() + 2
 
@@ -2024,7 +2032,7 @@ class VirtualTileCanvas(QWidget):
         if narrator:
             font, _ = StyleManager.get_theme_property("delegate_narrator")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(11)
+            f.setPixelSize(self.grid_narrator_font_size)
             fm = QFontMetrics(f)
             text_y += fm.height() + 2
         elif author:
@@ -2075,16 +2083,16 @@ class VirtualTileCanvas(QWidget):
         if title:
             font, _ = StyleManager.get_theme_property("delegate_title")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(13)
+            f.setPixelSize(self.grid_title_font_size)
             fm = QFontMetrics(f)
             _, title_height = _compute_tile_title_layout(
-                title, f, fm, available_width
+                title, f, fm, available_width, max_lines=self.grid_title_max_lines
             )
             text_y += title_height + 4
 
         font, _ = StyleManager.get_theme_property("delegate_author")
         f = QFont(font) if font else QFont()
-        f.setPixelSize(11)
+        f.setPixelSize(self.grid_author_font_size)
         fm = QFontMetrics(f)
 
         author_x = padding
@@ -2119,10 +2127,10 @@ class VirtualTileCanvas(QWidget):
         if title:
             font, _ = StyleManager.get_theme_property("delegate_title")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(13)
+            f.setPixelSize(self.grid_title_font_size)
             fm = QFontMetrics(f)
             _, title_height = _compute_tile_title_layout(
-                title, f, fm, available_width
+                title, f, fm, available_width, max_lines=self.grid_title_max_lines
             )
             text_y += title_height + 4
 
@@ -2130,13 +2138,13 @@ class VirtualTileCanvas(QWidget):
         if author:
             font, _ = StyleManager.get_theme_property("delegate_author")
             f = QFont(font) if font else QFont()
-            f.setPixelSize(11)
+            f.setPixelSize(self.grid_author_font_size)
             fm = QFontMetrics(f)
             text_y += fm.height() + 2
 
         font, _ = StyleManager.get_theme_property("delegate_narrator")
         f = QFont(font) if font else QFont()
-        f.setPixelSize(11)
+        f.setPixelSize(self.grid_narrator_font_size)
         fm = QFontMetrics(f)
 
         narrator_x = padding
@@ -3364,7 +3372,7 @@ class VirtualTileCanvas(QWidget):
             font, color = StyleManager.get_theme_property("delegate_title")
             if font:
                 font = QFont(font)
-                font.setPixelSize(13)
+                font.setPixelSize(self.grid_title_font_size)
                 p.setFont(font)
             if color and color.isValid():
                 p.setPen(color)
@@ -3373,7 +3381,7 @@ class VirtualTileCanvas(QWidget):
 
             fm = p.fontMetrics()
             elided_title, title_height = _compute_tile_title_layout(
-                title, p.font(), fm, available_width
+                title, p.font(), fm, available_width, max_lines=self.grid_title_max_lines
             )
 
             p.drawText(
@@ -3390,7 +3398,7 @@ class VirtualTileCanvas(QWidget):
             font, color = StyleManager.get_theme_property("delegate_author")
             if font:
                 font = QFont(font)
-                font.setPixelSize(11)
+                font.setPixelSize(self.grid_author_font_size)
                 is_hovered_author = (
                     self.hovered_book == book
                     and getattr(self, "hovered_field", None) == "author"
@@ -3441,7 +3449,7 @@ class VirtualTileCanvas(QWidget):
             font, color = StyleManager.get_theme_property("delegate_narrator")
             if font:
                 font = QFont(font)
-                font.setPixelSize(11)
+                font.setPixelSize(self.grid_narrator_font_size)
                 is_hovered_narrator = (
                     self.hovered_book == book
                     and getattr(self, "hovered_field", None) == "narrator"
@@ -3547,17 +3555,25 @@ class TileFlowWidget(QScrollArea):
         self.canvas = VirtualTileCanvas(self)
         self.setWidget(self.canvas)
 
-        # Initialize badge settings from config or defaults
+        # Initialize badge and typography settings from config or defaults
         show_lang = False
         badge_text = ""
         badge_size = 10
         badge_bg = ""
+        title_max_lines = TILE_TITLE_MAX_LINES
+        title_font_size = 13
+        author_font_size = 12
+        narrator_font_size = 12
         if self.config:
             if hasattr(self.config, "has_section") and self.config.has_section("Appearance"):
                 show_lang = self.config.getboolean("Appearance", "grid_show_language", fallback=False)
                 badge_text = self.config.get("Appearance", "grid_badge_text_color", fallback=self.config.get("Appearance", "grid_duration_text_color", fallback=""))
                 badge_size = self.config.getint("Appearance", "grid_badge_font_size", fallback=self.config.getint("Appearance", "grid_duration_font_size", fallback=10))
                 badge_bg = self.config.get("Appearance", "grid_badge_bg_color", fallback=self.config.get("Appearance", "grid_duration_bg_color", fallback=""))
+                title_max_lines = self.config.getint("Appearance", "grid_title_max_lines", fallback=TILE_TITLE_MAX_LINES)
+                title_font_size = self.config.getint("Appearance", "grid_title_font_size", fallback=13)
+                author_font_size = self.config.getint("Appearance", "grid_author_font_size", fallback=12)
+                narrator_font_size = self.config.getint("Appearance", "grid_narrator_font_size", fallback=12)
             elif isinstance(self.config, dict):
                 app_conf = self.config.get("Appearance", {})
                 if isinstance(app_conf, dict):
@@ -3565,11 +3581,19 @@ class TileFlowWidget(QScrollArea):
                     badge_text = app_conf.get("grid_badge_text_color", app_conf.get("grid_duration_text_color", ""))
                     badge_size = int(app_conf.get("grid_badge_font_size", app_conf.get("grid_duration_font_size", 10)))
                     badge_bg = app_conf.get("grid_badge_bg_color", app_conf.get("grid_duration_bg_color", ""))
+                    title_max_lines = int(app_conf.get("grid_title_max_lines", TILE_TITLE_MAX_LINES))
+                    title_font_size = int(app_conf.get("grid_title_font_size", 13))
+                    author_font_size = int(app_conf.get("grid_author_font_size", 12))
+                    narrator_font_size = int(app_conf.get("grid_narrator_font_size", 12))
         self.set_grid_badge_settings(
             show_language=show_lang,
             badge_text_color=badge_text,
             badge_font_size=badge_size,
             badge_bg_color=badge_bg,
+            title_max_lines=title_max_lines,
+            title_font_size=title_font_size,
+            author_font_size=author_font_size,
+            narrator_font_size=narrator_font_size,
         )
 
     def set_grid_badge_settings(
@@ -3584,8 +3608,12 @@ class TileFlowWidget(QScrollArea):
         duration_text_color=None,
         duration_font_size=None,
         duration_bg_color=None,
+        title_max_lines=None,
+        title_font_size=None,
+        author_font_size=None,
+        narrator_font_size=None,
     ):
-        """Update grid view badge appearance for language and duration"""
+        """Update grid view badge appearance and typography settings"""
         text_color = badge_text_color or duration_text_color or lang_text_color or ""
         font_size = badge_font_size if badge_font_size is not None else (duration_font_size or lang_font_size or 10)
         bg_color = badge_bg_color or duration_bg_color or lang_bg_color or ""
@@ -3600,8 +3628,30 @@ class TileFlowWidget(QScrollArea):
         self.grid_duration_text_color = text_color
         self.grid_duration_font_size = font_size
         self.grid_duration_bg_color = bg_color
+        if title_max_lines is not None:
+            self.grid_title_max_lines = max(1, min(10, int(title_max_lines)))
+        elif not hasattr(self, "grid_title_max_lines"):
+            self.grid_title_max_lines = TILE_TITLE_MAX_LINES
+        if title_font_size is not None:
+            self.grid_title_font_size = max(7, min(24, int(title_font_size)))
+        elif not hasattr(self, "grid_title_font_size"):
+            self.grid_title_font_size = 13
+        if author_font_size is not None:
+            self.grid_author_font_size = max(7, min(20, int(author_font_size)))
+        elif not hasattr(self, "grid_author_font_size"):
+            self.grid_author_font_size = 12
+        if narrator_font_size is not None:
+            self.grid_narrator_font_size = max(7, min(20, int(narrator_font_size)))
+        elif not hasattr(self, "grid_narrator_font_size"):
+            self.grid_narrator_font_size = 12
 
         if hasattr(self, "canvas") and self.canvas:
+            layout_changed = (
+                self.canvas.grid_title_max_lines != self.grid_title_max_lines
+                or self.canvas.grid_title_font_size != self.grid_title_font_size
+                or self.canvas.grid_author_font_size != self.grid_author_font_size
+                or self.canvas.grid_narrator_font_size != self.grid_narrator_font_size
+            )
             self.canvas.grid_show_language = show_language
             self.canvas.grid_badge_text_color = text_color
             self.canvas.grid_badge_font_size = font_size
@@ -3612,6 +3662,12 @@ class TileFlowWidget(QScrollArea):
             self.canvas.grid_duration_text_color = text_color
             self.canvas.grid_duration_font_size = font_size
             self.canvas.grid_duration_bg_color = bg_color
+            self.canvas.grid_title_max_lines = self.grid_title_max_lines
+            self.canvas.grid_title_font_size = self.grid_title_font_size
+            self.canvas.grid_author_font_size = self.grid_author_font_size
+            self.canvas.grid_narrator_font_size = self.grid_narrator_font_size
+            if layout_changed:
+                self.canvas.update_layout()
             self.canvas.update()
 
     def clear(self):

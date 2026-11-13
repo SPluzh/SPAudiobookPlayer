@@ -251,7 +251,11 @@
         "confirm": "Confirmação",
         "remove_path_confirm": "Remover o caminho selecionado da lista?",
         "path_valid": "Caminho encontrado: {path}",
-        "path_invalid": "Caminho não existe: {path}"
+        "path_invalid": "Caminho não existe: {path}",
+        "tab_scan": "Configurações de verificação",
+        "tab_tools": "Ferramentas",
+        "tab_subtitles": "Configurações de legendas",
+        "tab_appearance": "Aparência"
     },
     "dialog": {
         "restart_title": "Alteração de Idioma",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "Alteração de Tom. Botão direito: Configurações",
         "btn_mono_tooltip": "Mono: misturar canais esquerdo e direito para ambas as saídas",
         "buttons_separator": "⸺ Separador de alinhamento (Esquerda / Direita) ⸺",
-        "buttons_separator_tooltip": "Separa os botões alinhados à esquerda dos alinhados à direita. Use as setas para mover."
+        "buttons_separator_tooltip": "Separa os botões alinhados à esquerda dos alinhados à direita. Use as setas para mover.",
+        "grid_title_lines_label": "Linhas do título:",
+        "grid_title_lines_tooltip": "Número máximo de linhas para o título do livro na visualização em grade",
+        "grid_author_size_label": "Tamanho do autor:",
+        "grid_author_size_tooltip": "Tamanho da fonte do autor na visualização em grade",
+        "grid_narrator_size_label": "Tamanho do narrador:",
+        "grid_narrator_size_tooltip": "Tamanho da fonte do narrador na visualização em grade",
+        "grid_title_size_label": "Tamanho do título:",
+        "grid_title_size_tooltip": "Tamanho da fonte do título do livro na visualização em grade"
     },
     "hotkeys": {
         "category_playback": "Atalhos de Reprodução",

@@ -251,7 +251,11 @@
         "confirm": "확인",
         "remove_path_confirm": "선택한 경로를 목록에서 삭제하시겠습니까?",
         "path_valid": "경로 찾음: {path}",
-        "path_invalid": "경로가 존재하지 않음: {path}"
+        "path_invalid": "경로가 존재하지 않음: {path}",
+        "tab_scan": "스캔 설정",
+        "tab_tools": "도구",
+        "tab_subtitles": "자막 설정",
+        "tab_appearance": "모양"
     },
     "dialog": {
         "restart_title": "언어 변경",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "피치 시프트. 우클릭: 설정",
         "btn_mono_tooltip": "모노: 좌우 채널을 양쪽 출력으로 믹스",
         "buttons_separator": "⸺ 정렬 구분 기호 (왼쪽 / 오른쪽) ⸺",
-        "buttons_separator_tooltip": "왼쪽 정렬 버튼과 오른쪽 정렬 버튼을 구분합니다. 화살표를 사용하여 이동하세요."
+        "buttons_separator_tooltip": "왼쪽 정렬 버튼과 오른쪽 정렬 버튼을 구분합니다. 화살표를 사용하여 이동하세요.",
+        "grid_title_lines_label": "제목 줄 수:",
+        "grid_title_lines_tooltip": "그리드 보기에서 책 제목의 최대 줄 수",
+        "grid_author_size_label": "저자 크기:",
+        "grid_author_size_tooltip": "그리드 보기에서 저자 글꼴 크기",
+        "grid_narrator_size_label": "낭독자 크기:",
+        "grid_narrator_size_tooltip": "그리드 보기에서 낭독자 글꼴 크기",
+        "grid_title_size_label": "제목 크기:",
+        "grid_title_size_tooltip": "그리드 보기에서 책 제목 글꼴 크기"
     },
     "hotkeys": {
         "category_playback": "재생 단축키",

@@ -1,9 +1,10 @@
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QGroupBox, QHBoxLayout, QLineEdit, QPushButton,
     QLabel, QFileDialog, QSizePolicy, QProgressBar, QMessageBox,
-    QCheckBox, QComboBox, QTreeWidget, QTreeWidgetItem
+    QCheckBox, QComboBox, QTreeWidget, QTreeWidgetItem, QListWidget,
+    QListWidgetItem, QStackedWidget, QWidget
 )
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import pyqtSignal, Qt, QSize
 from PyQt6.QtGui import QFont
 import os
 import configparser
@@ -12,6 +13,7 @@ from pathlib import Path
 from translations import tr, trf, get_all_translation_languages
 from utils import get_icon
 from opus_dialog import OpusConversionDialog
+from appearance_dialog import AppearanceSettingsWidget
 
 
 class SettingsDialog(QDialog):
@@ -28,6 +30,10 @@ class SettingsDialog(QDialog):
     opus_workers_changed = pyqtSignal(int)         # Number of parallel encoding threads updated
     subtitle_target_lang_changed = pyqtSignal(str) # Target translation language updated
     subtitle_translation_provider_changed = pyqtSignal(str) # Translation provider updated
+    accent_preview = pyqtSignal(str)
+    accent_saved = pyqtSignal(str)
+    appearance_preview = pyqtSignal(str, str, str, str, str, str, str, str, str, str, float)
+    appearance_saved = pyqtSignal(str, str, str, str, str, str, str, str, str, str, float)
     closed = pyqtSignal()                          # Dialog closed
     
     def __init__(
@@ -41,11 +47,13 @@ class SettingsDialog(QDialog):
         subtitle_target_lang: str = "en",
         subtitle_translation_provider: str = "google",
         excluded_paths: Optional[List[str]] = None,
+        appearance_kwargs: Optional[dict] = None,
+        initial_tab: int = 0,
     ):
-        """Initialize settings dialog with current configuration values"""
+        """Initialize unified settings dialog with current configuration values"""
         super().__init__(parent)
         self.setWindowTitle(tr("settings.title"))
-        self.setMinimumSize(760, 440)
+        self.setMinimumSize(980, 750)
         
         # Parse current_path
         if isinstance(current_path, list):
@@ -65,6 +73,8 @@ class SettingsDialog(QDialog):
         self.opus_workers = opus_workers
         self.subtitle_target_lang = subtitle_target_lang
         self.subtitle_translation_provider = subtitle_translation_provider
+        self.appearance_kwargs = appearance_kwargs or {}
+        self.initial_tab = initial_tab
         
         self.pathslist = None
         self.auto_update_checkbox = None
@@ -72,13 +82,42 @@ class SettingsDialog(QDialog):
     
     def init_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setSpacing(20)
+        main_layout.setSpacing(12)
+        main_layout.setContentsMargins(12, 12, 12, 12)
 
         content_layout = QHBoxLayout()
-        content_layout.setSpacing(20)
+        content_layout.setSpacing(14)
 
-        left_layout = QVBoxLayout()
-        left_layout.setSpacing(20)
+        # Left navigation sidebar
+        self.nav_list = QListWidget()
+        self.nav_list.setObjectName("settingsNavList")
+        self.nav_list.setFixedWidth(205)
+        self.nav_list.setIconSize(QSize(18, 18))
+        self.nav_list.setSpacing(2)
+
+        nav_items = [
+            (tr("settings.tab_scan"), "scan"),
+            (tr("settings.tab_tools"), "menu_settings"),
+            (tr("settings.tab_subtitles"), "languages"),
+            (tr("settings.tab_appearance"), "palette"),
+        ]
+        for label, icon_name in nav_items:
+            item = QListWidgetItem(get_icon(icon_name), label)
+            item.setData(Qt.ItemDataRole.UserRole, icon_name)
+            self.nav_list.addItem(item)
+
+        content_layout.addWidget(self.nav_list)
+
+        # Right stacked pages
+        self.stack = QStackedWidget()
+        self.stack.setObjectName("settingsStack")
+        content_layout.addWidget(self.stack, 1)
+
+        # --- Page 0: Scan Settings ---
+        scan_page = QWidget()
+        scan_page_layout = QVBoxLayout(scan_page)
+        scan_page_layout.setContentsMargins(0, 0, 0, 0)
+        scan_page_layout.setSpacing(14)
 
         # Library Path Configuration (Multi-Source List)
         path_group = QGroupBox(tr("settings.library_path_group"))
@@ -114,7 +153,7 @@ class SettingsDialog(QDialog):
         buttons_layout.addWidget(self.remove_path_btn)
 
         path_layout.addLayout(buttons_layout)
-        left_layout.addWidget(path_group, 1)
+        scan_page_layout.addWidget(path_group, 1)
 
         # Populate paths list
         self.pathslist.blockSignals(True)
@@ -139,39 +178,38 @@ class SettingsDialog(QDialog):
         scan_group = QGroupBox(tr("settings.scan_group"))
         scan_layout = QVBoxLayout(scan_group)
         
-        # Checkbox for force rescan
         self.force_rescan_checkbox = QCheckBox(tr("settings.force_rescan"))
         self.force_rescan_checkbox.setObjectName("forceRescanCheckbox")
         scan_layout.addWidget(self.force_rescan_checkbox)
 
-        rescan_btn = QPushButton(tr("settings.scan_button"))
-        rescan_btn.setObjectName("scanBtn")
-        rescan_btn.setIcon(get_icon("scan"))
-        rescan_btn.clicked.connect(self.on_scan_requested)
-        scan_layout.addWidget(rescan_btn)
+        self.rescan_btn = QPushButton(tr("settings.scan_button"))
+        self.rescan_btn.setObjectName("scanBtn")
+        self.rescan_btn.setIcon(get_icon("scan"))
+        self.rescan_btn.clicked.connect(self.on_scan_requested)
+        scan_layout.addWidget(self.rescan_btn)
         
         scan_info = QLabel(tr("settings.scan_info"))
         scan_info.setWordWrap(True)
         scan_layout.addWidget(scan_info)
         
-        left_layout.addWidget(scan_group, 0)
-        
-        content_layout.addLayout(left_layout, 3)
+        scan_page_layout.addWidget(scan_group, 0)
+        self.stack.addWidget(scan_page)
 
-        # Right layout for columns
-        right_layout = QVBoxLayout()
-        right_layout.setSpacing(20)
+        # --- Page 1: Tools ---
+        tools_page = QWidget()
+        tools_page_layout = QVBoxLayout(tools_page)
+        tools_page_layout.setContentsMargins(0, 0, 0, 0)
+        tools_page_layout.setSpacing(14)
 
         # Utilities and Tools
         tools_group = QGroupBox(tr("settings.tools_group"))
         tools_layout = QVBoxLayout(tools_group)
         
-        # Data Reset Configuration
-        reset_btn = QPushButton(tr("settings.reset_data_btn"))
-        reset_btn.setObjectName("resetBtn")
-        reset_btn.setIcon(get_icon("delete"))
-        reset_btn.clicked.connect(self.on_reset_data)
-        tools_layout.addWidget(reset_btn)
+        self.reset_btn = QPushButton(tr("settings.reset_data_btn"))
+        self.reset_btn.setObjectName("resetBtn")
+        self.reset_btn.setIcon(get_icon("delete"))
+        self.reset_btn.clicked.connect(self.on_reset_data)
+        tools_layout.addWidget(self.reset_btn)
         
         reset_info = QLabel(tr("settings.reset_data_info"))
         reset_info.setWordWrap(True)
@@ -180,7 +218,6 @@ class SettingsDialog(QDialog):
         
         tools_layout.addSpacing(10)
         
-        # Auto Update Check toggle
         self.auto_update_checkbox = QCheckBox(tr("settings.auto_update_label"))
         self.auto_update_checkbox.setObjectName("autoUpdateCheckbox")
         self.auto_update_checkbox.setChecked(self.auto_check)
@@ -191,8 +228,7 @@ class SettingsDialog(QDialog):
         auto_update_info.setObjectName("infoLabelSmall")
         tools_layout.addWidget(auto_update_info)
         
-        tools_layout.addStretch()
-        right_layout.addWidget(tools_group)
+        tools_page_layout.addWidget(tools_group)
 
         # Opus Conversion Group
         opus_group = QGroupBox(tr("settings.opus_group"))
@@ -207,7 +243,6 @@ class SettingsDialog(QDialog):
         opus_info.setObjectName("infoLabelSmall")
         opus_layout.addWidget(opus_info)
         
-        # Opus Workers selection
         workers_layout = QHBoxLayout()
         self.workers_lbl = QLabel(tr("settings.opus_workers_label"))
         
@@ -231,19 +266,23 @@ class SettingsDialog(QDialog):
         workers_layout.addStretch()
         opus_layout.addLayout(workers_layout)
         
-        opus_layout.addStretch()
-        right_layout.addWidget(opus_group)
+        tools_page_layout.addWidget(opus_group)
+        tools_page_layout.addStretch()
+        self.stack.addWidget(tools_page)
 
-        # Subtitle Translation Settings Group
+        # --- Page 2: Subtitle Settings ---
+        subtitles_page = QWidget()
+        subtitles_page_layout = QVBoxLayout(subtitles_page)
+        subtitles_page_layout.setContentsMargins(0, 0, 0, 0)
+        subtitles_page_layout.setSpacing(14)
+
         translation_group = QGroupBox(tr("settings.translation_group"))
         translation_layout = QVBoxLayout(translation_group)
 
-        # Subtitle Target Language selection
         lang_layout = QHBoxLayout()
         self.lang_lbl = QLabel(tr("settings.translation_lang_label"))
         
         self.lang_combo = QComboBox()
-        # Populate with available languages
         for code, name in get_all_translation_languages():
             self.lang_combo.addItem(name, code)
         self.lang_combo.setCurrentIndex(self.lang_combo.findData(self.subtitle_target_lang))
@@ -253,7 +292,6 @@ class SettingsDialog(QDialog):
         lang_layout.addStretch()
         translation_layout.addLayout(lang_layout)
 
-        # Subtitle Translation Provider selection
         provider_layout = QHBoxLayout()
         self.provider_lbl = QLabel(tr("settings.translation_provider_label"))
         
@@ -268,25 +306,71 @@ class SettingsDialog(QDialog):
         provider_layout.addStretch()
         translation_layout.addLayout(provider_layout)
 
-        translation_layout.addStretch()
-        right_layout.addWidget(translation_group)
-        
-        right_layout.addStretch()
-        content_layout.addLayout(right_layout, 2)
-        
-        main_layout.addLayout(content_layout)
+        subtitles_page_layout.addWidget(translation_group)
+        subtitles_page_layout.addStretch()
+        self.stack.addWidget(subtitles_page)
 
-        # Save Action
-        save_button = QPushButton(tr("settings.save"))
-        save_button.setObjectName("saveBtn")
-        save_button.setIcon(get_icon("save"))
-        save_button.setMinimumHeight(40)
-        save_button.clicked.connect(self.on_save)
-        save_button.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Fixed
+        # --- Page 3: Appearance Settings ---
+        appearance_page = QWidget()
+        appearance_page_layout = QVBoxLayout(appearance_page)
+        appearance_page_layout.setContentsMargins(0, 0, 0, 0)
+        self.appearance_widget = AppearanceSettingsWidget(
+            parent=self,
+            embedded=True,
+            **self.appearance_kwargs,
         )
-        main_layout.addWidget(save_button)
+        self.appearance_widget.accent_preview.connect(self.accent_preview)
+        self.appearance_widget.accent_saved.connect(self.accent_saved)
+        self.appearance_widget.appearance_preview.connect(self.appearance_preview)
+        self.appearance_widget.appearance_saved.connect(self.appearance_saved)
+        appearance_page_layout.addWidget(self.appearance_widget)
+        self.stack.addWidget(appearance_page)
+
+        # Sync navigation selection
+        self.nav_list.currentRowChanged.connect(self._on_tab_changed)
+        tab_index = max(0, min(self.initial_tab, self.nav_list.count() - 1))
+
+        main_layout.addLayout(content_layout, 1)
+
+        # Bottom Actions (Stretch, then Default [Appearance only] / Cancel / Save)
+        actions_layout = QHBoxLayout()
+        actions_layout.setSpacing(10)
+        actions_layout.addStretch()
+
+        self.default_btn = QPushButton(tr("appearance.default_btn"))
+        self.default_btn.setObjectName("defaultColorBtn")
+        self.default_btn.setMinimumHeight(34)
+        self.default_btn.setMinimumWidth(140)
+        self.default_btn.clicked.connect(self.appearance_widget.reset_to_default)
+        self.appearance_widget.default_btn = self.default_btn
+        actions_layout.addWidget(self.default_btn)
+
+        self.cancel_button = QPushButton(tr("appearance.cancel_btn"))
+        self.cancel_button.setObjectName("cancelBtn")
+        self.cancel_button.setIcon(get_icon("cancel") or get_icon("close"))
+        self.cancel_button.setMinimumHeight(34)
+        self.cancel_button.setMinimumWidth(140)
+        self.cancel_button.clicked.connect(self.reject)
+        actions_layout.addWidget(self.cancel_button)
+
+        self.save_button = QPushButton(tr("settings.save"))
+        self.save_button.setObjectName("saveBtn")
+        self.save_button.setIcon(get_icon("save"))
+        self.save_button.setMinimumHeight(34)
+        self.save_button.setMinimumWidth(140)
+        self.save_button.clicked.connect(self.on_save)
+        actions_layout.addWidget(self.save_button)
+
+        main_layout.addLayout(actions_layout)
+
+        self.nav_list.setCurrentRow(tab_index)
+        self._on_tab_changed(tab_index)
+
+    def _on_tab_changed(self, index: int):
+        """Switch active settings page and show Default button only on the Appearance tab"""
+        self.stack.setCurrentIndex(index)
+        if hasattr(self, "default_btn") and self.default_btn:
+            self.default_btn.setVisible(index == 3)
 
     def _validate_path(self, item: QTreeWidgetItem):
         """Check if path exists on disk and assign corresponding icon and tooltip"""
@@ -393,7 +477,7 @@ class SettingsDialog(QDialog):
         self.add_path()
 
     def on_save(self):
-        """Emit save signals with updated paths and configurations and accept dialog"""
+        """Emit save signals with updated paths, configurations, and appearance settings, then accept dialog"""
         all_paths, excluded_paths, primary_path = self._collect_paths_from_ui()
         self.paths_saved.emit(all_paths, excluded_paths)
         if primary_path:
@@ -408,8 +492,53 @@ class SettingsDialog(QDialog):
         # Emit target language and translation provider signals
         self.subtitle_target_lang_changed.emit(self.lang_combo.currentData())
         self.subtitle_translation_provider_changed.emit(self.provider_combo.currentData())
+
+        # Emit appearance saved signals
+        if hasattr(self, "appearance_widget") and self.appearance_widget:
+            self.appearance_widget.save_changes()
         
         self.accept()
+
+    def reject(self):
+        """Revert any live-previewed appearance changes and close dialog"""
+        if hasattr(self, "appearance_widget") and self.appearance_widget:
+            self.appearance_widget.revert_changes()
+        super().reject()
+
+    def get_info_settings(self) -> dict:
+        return self.appearance_widget.get_info_settings()
+
+    def get_interface_settings(self) -> dict:
+        return self.appearance_widget.get_interface_settings()
+
+    def get_grid_settings(self) -> dict:
+        return self.appearance_widget.get_grid_settings()
+
+    def get_buttons_settings(self) -> dict:
+        return self.appearance_widget.get_buttons_settings()
+
+    def reload_icons(self):
+        """Refresh dialog icons when icon color or thickness changes"""
+        if hasattr(self, "nav_list"):
+            for i in range(self.nav_list.count()):
+                item = self.nav_list.item(i)
+                icon_name = item.data(Qt.ItemDataRole.UserRole)
+                if icon_name:
+                    item.setIcon(get_icon(icon_name))
+        if hasattr(self, "add_path_btn"):
+            self.add_path_btn.setIcon(get_icon("add"))
+        if hasattr(self, "edit_path_btn"):
+            self.edit_path_btn.setIcon(get_icon("edit"))
+        if hasattr(self, "remove_path_btn"):
+            self.remove_path_btn.setIcon(get_icon("delete"))
+        if hasattr(self, "rescan_btn"):
+            self.rescan_btn.setIcon(get_icon("scan"))
+        if hasattr(self, "reset_btn"):
+            self.reset_btn.setIcon(get_icon("delete"))
+        if hasattr(self, "cancel_button"):
+            self.cancel_button.setIcon(get_icon("cancel") or get_icon("close"))
+        if hasattr(self, "save_button"):
+            self.save_button.setIcon(get_icon("save"))
 
     def on_scan_requested(self):
         """Emit scan requested signal with the active paths"""

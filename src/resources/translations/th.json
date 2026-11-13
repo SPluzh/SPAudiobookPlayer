@@ -269,7 +269,11 @@
         "confirm": "การยืนยัน",
         "remove_path_confirm": "ลบเส้นทางที่เลือกออกจากรายการหรือไม่?",
         "path_valid": "พบเส้นทาง: {path}",
-        "path_invalid": "ไม่มีเส้นทาง: {path}"
+        "path_invalid": "ไม่มีเส้นทาง: {path}",
+        "tab_scan": "การตั้งค่าการสแกน",
+        "tab_tools": "เครื่องมือ",
+        "tab_subtitles": "การตั้งค่าคำบรรยาย",
+        "tab_appearance": "รูปลักษณ์"
     },
     "dialog": {
         "restart_title": "การเปลี่ยนภาษา",
@@ -660,7 +664,15 @@
         "btn_pitch_tooltip": "ปรับระดับเสียง (Pitch) คลิกขวา: ตั้งค่า",
         "btn_mono_tooltip": "โมโน: ผสมช่องซ้ายและขวาไปยังเอาต์พุตทั้งสอง",
         "buttons_separator": "⸺ ตัวคั่นการจัดแนว (ซ้าย / ขวา) ⸺",
-        "buttons_separator_tooltip": "แยกปุ่มที่จัดชิดซ้ายออกจากปุ่มที่จัดชิดขวา ใช้ลูกศรเพื่อย้าย"
+        "buttons_separator_tooltip": "แยกปุ่มที่จัดชิดซ้ายออกจากปุ่มที่จัดชิดขวา ใช้ลูกศรเพื่อย้าย",
+        "grid_title_lines_label": "บรรทัดชื่อเรื่อง:",
+        "grid_title_lines_tooltip": "จำนวนบรรทัดสูงสุดสำหรับชื่อหนังสือในมุมมองตาราง",
+        "grid_author_size_label": "ขนาดผู้แต่ง:",
+        "grid_author_size_tooltip": "ขนาดตัวอักษรผู้แต่งในมุมมองตาราง",
+        "grid_narrator_size_label": "ขนาดผู้บรรยาย:",
+        "grid_narrator_size_tooltip": "ขนาดตัวอักษรผู้บรรยายในมุมมองตาราง",
+        "grid_title_size_label": "ขนาดชื่อเรื่อง:",
+        "grid_title_size_tooltip": "ขนาดตัวอักษรชื่อหนังสือในมุมมองตาราง"
     },
     "hotkeys": {
         "category_playback": "ปุ่มลัดการเล่น",

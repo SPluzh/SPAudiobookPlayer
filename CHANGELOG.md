@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.24]
+- **UI / Settings**: Unified Library and Appearance settings into a single window with a left sidebar (Scan Settings, Tools, Subtitle Settings, Appearance).
+- **UI / Grid View**: Added settings for maximum title lines and font sizes of title, author, and narrator.
+
 ## [1.8.23]
 - **UI / Grid View**: Increased the maximum number of lines for book titles from 2 to 5, added proper word-boundary wrapping with fallback character wrapping for long titles without spaces, and fixed bottom clipping of the last line.
 
