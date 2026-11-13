@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.23]
+- **UI / Grid View**: Increased the maximum number of lines for book titles from 2 to 5, added proper word-boundary wrapping with fallback character wrapping for long titles without spaces, and fixed bottom clipping of the last line.
+
 ## [1.8.22]
 - **Build / FFmpeg**: Bundled lightweight `ffmpeg.exe` and `ffprobe.exe` with their shared libraries directly in both the `.zip` release and installer (`setup.exe`).
 - **Optimization**: Reduced application size by ~25% by removing unused components and duplicate libraries.

@@ -33,6 +33,8 @@ from PyQt6.QtGui import (
     QPalette,
     QFontMetrics,
     QImage,
+    QTextLayout,
+    QTextOption,
 )
 from PyQt6.QtWidgets import (
     QWidget,
@@ -234,6 +236,44 @@ class WrapLayout(QLayout):
             raise e
 
 
+TILE_TITLE_MAX_LINES = 5
+TILE_TITLE_TEXT_OPTION = QTextOption(
+    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+)
+TILE_TITLE_TEXT_OPTION.setWrapMode(
+    QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere
+)
+
+
+def _compute_tile_title_layout(
+    title: str,
+    font: QFont,
+    fm: QFontMetrics,
+    available_width: int,
+    max_lines: int = TILE_TITLE_MAX_LINES,
+) -> tuple[str, int]:
+    """Elide and measure a wrapped tile title up to max_lines."""
+    elided_title = fm.elidedText(
+        title, Qt.TextElideMode.ElideRight, available_width * max_lines
+    )
+    layout = QTextLayout(elided_title, font)
+    layout.setTextOption(TILE_TITLE_TEXT_OPTION)
+    layout.beginLayout()
+    y = 0.0
+    line_count = 0
+    while line_count < max_lines:
+        line = layout.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(available_width)
+        line.setPosition(QPointF(0.0, y))
+        y += line.height()
+        line_count += 1
+    layout.endLayout()
+    title_height = math.ceil(y)
+    return elided_title, title_height
+
+
 class BookTileWidget(QWidget):
     clicked = pyqtSignal(str)
     double_clicked = pyqtSignal(str)
@@ -283,7 +323,7 @@ class BookTileWidget(QWidget):
         self.setMouseTracking(True)
 
         self.padding = 8
-        self.title_area_height = 85
+        self.title_area_height = 145
         self.width_val = self.icon_size + self.padding * 2
         self.height_val = (
             self.icon_size + self.padding * 2 + self.title_area_height
@@ -741,26 +781,17 @@ class BookTileWidget(QWidget):
                 p.setPen(QColor("#e0e0e0"))
 
             fm = p.fontMetrics()
-            elided_title = fm.elidedText(
-                self.title, Qt.TextElideMode.ElideRight, available_width * 2
+            elided_title, title_height = _compute_tile_title_layout(
+                self.title, p.font(), fm, available_width
             )
 
-            title_bound = fm.boundingRect(
-                QRect(0, 0, available_width, 100),
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
-                elided_title,
+            title_rect = QRectF(
+                self.padding, text_y, available_width, title_height
             )
-            title_height = min(title_bound.height(), fm.height() * 2)
-
-            title_rect = QRect(self.padding, text_y, available_width, title_height)
             p.drawText(
                 title_rect,
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
                 elided_title,
+                TILE_TITLE_TEXT_OPTION,
             )
             p.restore()
             text_y += title_height + 4
@@ -1724,17 +1755,9 @@ class VirtualTileCanvas(QWidget):
             f = QFont(font) if font else QFont()
             f.setPixelSize(13)
             fm = QFontMetrics(f)
-            elided_title = fm.elidedText(
-                title, Qt.TextElideMode.ElideRight, available_width * 2
+            _, title_height = _compute_tile_title_layout(
+                title, f, fm, available_width
             )
-            title_bound = fm.boundingRect(
-                QRect(0, 0, available_width, 100),
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
-                elided_title,
-            )
-            title_height = min(title_bound.height(), fm.height() * 2)
             last_bottom = text_offset_y + title_height
             text_offset_y += title_height + 4
 
@@ -1984,17 +2007,9 @@ class VirtualTileCanvas(QWidget):
             f = QFont(font) if font else QFont()
             f.setPixelSize(13)
             fm = QFontMetrics(f)
-            elided_title = fm.elidedText(
-                title, Qt.TextElideMode.ElideRight, available_width * 2
+            _, title_height = _compute_tile_title_layout(
+                title, f, fm, available_width
             )
-            title_bound = fm.boundingRect(
-                QRect(0, 0, available_width, 100),
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
-                elided_title,
-            )
-            title_height = min(title_bound.height(), fm.height() * 2)
             text_y += title_height + 4
 
         author = book.get("author", "")
@@ -2062,17 +2077,9 @@ class VirtualTileCanvas(QWidget):
             f = QFont(font) if font else QFont()
             f.setPixelSize(13)
             fm = QFontMetrics(f)
-            elided_title = fm.elidedText(
-                title, Qt.TextElideMode.ElideRight, available_width * 2
+            _, title_height = _compute_tile_title_layout(
+                title, f, fm, available_width
             )
-            title_bound = fm.boundingRect(
-                QRect(0, 0, available_width, 100),
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
-                elided_title,
-            )
-            title_height = min(title_bound.height(), fm.height() * 2)
             text_y += title_height + 4
 
         font, _ = StyleManager.get_theme_property("delegate_author")
@@ -2114,17 +2121,9 @@ class VirtualTileCanvas(QWidget):
             f = QFont(font) if font else QFont()
             f.setPixelSize(13)
             fm = QFontMetrics(f)
-            elided_title = fm.elidedText(
-                title, Qt.TextElideMode.ElideRight, available_width * 2
+            _, title_height = _compute_tile_title_layout(
+                title, f, fm, available_width
             )
-            title_bound = fm.boundingRect(
-                QRect(0, 0, available_width, 100),
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
-                elided_title,
-            )
-            title_height = min(title_bound.height(), fm.height() * 2)
             text_y += title_height + 4
 
         author = book.get("author", "")
@@ -3373,24 +3372,14 @@ class VirtualTileCanvas(QWidget):
                 p.setPen(QColor("#e0e0e0"))
 
             fm = p.fontMetrics()
-            elided_title = fm.elidedText(
-                title, Qt.TextElideMode.ElideRight, available_width * 2
+            elided_title, title_height = _compute_tile_title_layout(
+                title, p.font(), fm, available_width
             )
-            title_bound = fm.boundingRect(
-                QRect(0, 0, available_width, 100),
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
-                elided_title,
-            )
-            title_height = min(title_bound.height(), fm.height() * 2)
 
             p.drawText(
-                QRect(padding, text_y, available_width, title_height),
-                Qt.AlignmentFlag.AlignLeft
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
+                QRectF(padding, text_y, available_width, title_height),
                 elided_title,
+                TILE_TITLE_TEXT_OPTION,
             )
             p.restore()
             text_y += title_height + 4

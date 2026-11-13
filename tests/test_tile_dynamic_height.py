@@ -219,3 +219,58 @@ def test_refresh_tile_recalculates_height_on_tag_and_metadata_change():
     assert book["rect"].height() == initial_tile_h
     assert canvas.calculated_height == initial_total_h
 
+
+def test_book_title_supports_up_to_five_lines():
+    QApplication.instance() or QApplication([])
+    canvas = VirtualTileCanvas(tile_flow_widget=MockTileFlowWidget(100))
+    icon_size = 150
+    tile_w = icon_size + 16
+
+    h_2_lines = canvas._get_book_content_height(
+        _make_book(title="Book Title Two Lines Here"), icon_size, tile_w
+    )
+    h_3_lines = canvas._get_book_content_height(
+        _make_book(title="Very Long Book Title That Definitely Wraps Onto Three Lines"),
+        icon_size,
+        tile_w,
+    )
+    h_4_lines = canvas._get_book_content_height(
+        _make_book(
+            title="Very Long Book Title That Definitely Wraps Onto Four Lines Without Any Doubt Here"
+        ),
+        icon_size,
+        tile_w,
+    )
+    h_5_lines = canvas._get_book_content_height(
+        _make_book(
+            title="Very Long Book Title That Definitely Wraps Onto Five Lines Without Any Doubt Here At All Today And Tomorrow"
+        ),
+        icon_size,
+        tile_w,
+    )
+    h_very_long = canvas._get_book_content_height(
+        _make_book(
+            title=(
+                "Extremely Long Book Title That Would Take Six Or Seven Or Eight Lines "
+                "If It Were Not Capped At Five Lines Maximum In Tile Mode For All Books"
+            )
+        ),
+        icon_size,
+        tile_w,
+    )
+
+    assert h_2_lines < h_3_lines < h_4_lines < h_5_lines
+    assert h_very_long == h_5_lines
+
+    # Single-line title without spaces should still wrap across multiple lines
+    h_short_no_spaces = canvas._get_book_content_height(
+        _make_book(title="ShortTitle"), icon_size, tile_w
+    )
+    h_long_no_spaces = canvas._get_book_content_height(
+        _make_book(title="VeryLongSingleWordTitleWithoutAnySpacesAtAllToWrap"),
+        icon_size,
+        tile_w,
+    )
+    assert h_long_no_spaces > h_short_no_spaces
+    assert h_long_no_spaces <= h_5_lines
+
