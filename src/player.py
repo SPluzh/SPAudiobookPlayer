@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 from typing import List, Dict, Optional, Callable
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QSlider, 
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QSlider, 
     QLabel, QProgressBar, QListWidget, QListWidgetItem, QSizePolicy,
     QFrame, QGridLayout, QStyle, QStyleOptionSlider, QStyleOptionProgressBar,
     QSplitter
@@ -1542,11 +1542,44 @@ class PlayerWidget(QWidget):
     def on_noise_suppression_toggled(self, checked):
         self.noise_suppression_toggled_signal.emit(checked)
     
+    def _show_popup_for_button(self, popup: QWidget, button: QWidget):
+        """Show a popup anchored to button, clamped within the current screen bounds."""
+        popup.adjustSize()
+        w = popup.width()
+        h = popup.height()
+
+        btn_top_left = button.mapToGlobal(QPoint(0, 0))
+        btn_bottom_left = button.mapToGlobal(QPoint(0, button.height()))
+        x = btn_bottom_left.x()
+        y = btn_bottom_left.y()
+
+        screen = QApplication.screenAt(btn_top_left) or button.screen() or QApplication.primaryScreen()
+        if screen is not None:
+            # Intersect with screen.geometry() because on Windows with fractional DPI
+            # and a docked taskbar, availableGeometry() can extend past the physical screen edge.
+            screen_geo = screen.availableGeometry().intersected(screen.geometry())
+            if screen_geo.isEmpty():
+                screen_geo = screen.geometry()
+            margin = 8
+
+            max_x = screen_geo.right() - w - margin
+            x = max(screen_geo.left() + margin, min(x, max_x))
+
+            if y + h > screen_geo.bottom() - margin:
+                above_y = btn_top_left.y() - h
+                if above_y >= screen_geo.top() + margin:
+                    y = above_y
+                else:
+                    y = max(screen_geo.top() + margin, screen_geo.bottom() - h - margin)
+            elif y < screen_geo.top() + margin:
+                y = screen_geo.top() + margin
+
+        popup.move(x, y)
+        popup.show()
+
     def show_vad_slider_popup(self, pos):
         """Show VAD threshold slider popup on right-click"""
-        global_pos = self.noise_suppression_btn.mapToGlobal(QPoint(0, self.noise_suppression_btn.height()))
-        self.vad_popup.move(global_pos)
-        self.vad_popup.show()
+        self._show_popup_for_button(self.vad_popup, self.noise_suppression_btn)
     
     def on_vad_threshold_changed(self, value):
         """Handle VAD threshold slider change"""
@@ -1586,9 +1619,7 @@ class PlayerWidget(QWidget):
 
     def show_deesser_popup(self, pos):
         """Show DeEsser preset popup below the button"""
-        global_pos = self.deesser_btn.mapToGlobal(QPoint(0, self.deesser_btn.height()))
-        self.deesser_popup.move(global_pos)
-        self.deesser_popup.show()
+        self._show_popup_for_button(self.deesser_popup, self.deesser_btn)
 
     def on_deesser_preset_changed(self, value: int):
         """Handle changes to DeEsser preset slider"""
@@ -1616,9 +1647,7 @@ class PlayerWidget(QWidget):
 
     def show_compressor_popup(self, pos):
         """Show Compressor preset popup below the button"""
-        global_pos = self.compressor_btn.mapToGlobal(QPoint(0, self.compressor_btn.height()))
-        self.compressor_popup.move(global_pos)
-        self.compressor_popup.show()
+        self._show_popup_for_button(self.compressor_popup, self.compressor_btn)
 
     def on_compressor_preset_changed(self, value: int):
         """Handle changes to Compressor preset slider"""
@@ -1648,9 +1677,7 @@ class PlayerWidget(QWidget):
 
     def show_pitch_popup(self, pos):
         """Show Pitch settings popup below the button"""
-        global_pos = self.pitch_btn.mapToGlobal(QPoint(0, self.pitch_btn.height()))
-        self.pitch_popup.move(global_pos)
-        self.pitch_popup.show()
+        self._show_popup_for_button(self.pitch_popup, self.pitch_btn)
 
     def on_pitch_slider_changed(self, value: int):
         """Handle pitch slider change (value is x10 semitones)"""
@@ -1673,9 +1700,7 @@ class PlayerWidget(QWidget):
 
     def show_volume_boost_popup(self, pos):
         """Show Volume Boost level popup below the button"""
-        global_pos = self.volume_boost_btn.mapToGlobal(QPoint(0, self.volume_boost_btn.height()))
-        self.volume_boost_popup.move(global_pos)
-        self.volume_boost_popup.show()
+        self._show_popup_for_button(self.volume_boost_popup, self.volume_boost_btn)
 
     def on_volume_boost_level_changed(self, value: int):
         """Handle volume boost level slider change (200-400)"""
@@ -1699,9 +1724,7 @@ class PlayerWidget(QWidget):
 
     def show_timer_popup(self, pos=None):
         """Show sleep timer settings popup below timer button"""
-        global_pos = self.timer_btn.mapToGlobal(QPoint(0, self.timer_btn.height()))
-        self.timer_popup.move(global_pos)
-        self.timer_popup.show()
+        self._show_popup_for_button(self.timer_popup, self.timer_btn)
 
     def _on_timer_btn_clicked(self):
         """Handle left click on timer button: toggle on/off without showing popup"""

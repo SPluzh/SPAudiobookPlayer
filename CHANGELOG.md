@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.27]
+- **UI / Player**: Fixed settings popups for player buttons (Pitch, Noise Suppression, Sleep Timer, etc.) going off the screen edges when the window is maximized.
+
 ## [1.8.26]
 - **UI / Grid View**: Fixed tile flickering and cursor jumping in the "In Progress" filter after finishing an audiobook.
 
