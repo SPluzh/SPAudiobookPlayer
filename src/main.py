@@ -189,6 +189,7 @@ class AudiobookPlayerWindow(QMainWindow):
         self.player_buttons_order = DEFAULT_PLAYER_BUTTONS_ORDER
         self.player_buttons_visible = DEFAULT_PLAYER_BUTTONS_VISIBLE
         self.normal_geometry = None
+        self.minimal_geometry = None
         self.normal_splitter_state = None
         self.player_splitter_state = None
         self.player_saved_splitter_state = None
@@ -299,11 +300,19 @@ class AudiobookPlayerWindow(QMainWindow):
 
         # Apply final size constraints and force minimal dimension if active
         if getattr(self, "minimal_interface", False):
+            if self.isMaximized() or self.isFullScreen():
+                self.setWindowState(
+                    self.windowState()
+                    & ~Qt.WindowState.WindowMaximized
+                    & ~Qt.WindowState.WindowFullScreen
+                )
+            self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, False)
             mh = self.get_minimal_height()
-            self.setMinimumSize(self.minimal_width, mh)
-            self.resize(self.minimal_width, mh)
+            self.setFixedSize(self.minimal_width, mh)
         else:
             self.setMinimumSize(self.normal_min_width, self.normal_min_height)
+            if hasattr(self, "setMaximumSize"):
+                self.setMaximumSize(16777215, 16777215)
 
         if self.always_on_top:
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
@@ -538,11 +547,13 @@ class AudiobookPlayerWindow(QMainWindow):
         # Apply Minimal Interface state
         if getattr(self, "minimal_interface", False):
             mh = self.get_minimal_height()
-            self.setMinimumSize(self.minimal_width, mh)
+            self.setFixedSize(self.minimal_width, mh)
             self.library_widget.hide()
             self.player_widget.file_list.hide()
         else:
             self.setMinimumSize(self.normal_min_width, self.normal_min_height)
+            if hasattr(self, "setMaximumSize"):
+                self.setMaximumSize(16777215, 16777215)
 
     def setup_menu(self):
         """Construct the main application menu bar, including Library, View, and Help menus with localized actions"""
@@ -780,7 +791,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
     def get_minimal_height(self) -> int:
         """Calculate the minimum window height for minimal interface mode based on statusbar and subtitle visibility"""
-        base_h = self.minimal_height if self.show_statusbar else 245
+        base_h = self.minimal_height if self.show_statusbar else 250
         if self.show_subtitles:
             return base_h * 2
         return base_h
@@ -799,8 +810,16 @@ class AudiobookPlayerWindow(QMainWindow):
                     self.splitter.saveState().toHex().data().decode()
                 )
 
+            if self.isMaximized() or self.isFullScreen():
+                self.showNormal()
+
+            # Disable maximize button in minimal mode
+            was_visible = self.isVisible()
+            self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, False)
+            if was_visible:
+                self.show()
+
             mh = self.get_minimal_height()
-            self.setMinimumSize(self.minimal_width, mh)
 
             # Hide widgets
             if hasattr(self, "library_widget"):
@@ -810,11 +829,26 @@ class AudiobookPlayerWindow(QMainWindow):
             ):
                 self.player_widget.file_list.hide()
 
-            # Resize window to fit remaining elements
-            self.resize(self.minimal_width, mh)
+            # Restore saved minimal geometry/position if available, then lock window size
+            if getattr(self, "minimal_geometry", None):
+                self.restoreGeometry(QByteArray.fromHex(self.minimal_geometry.encode()))
+                if self.isMaximized() or self.isFullScreen():
+                    self.showNormal()
+
+            # Fix window size to prevent stretching in minimal mode
+            self.setFixedSize(self.minimal_width, mh)
         else:
-            # Restore normal UI
+            # Save current minimal geometry/position before restoring normal UI
+            self.minimal_geometry = self.saveGeometry().toHex().data().decode()
+
+            # Re-enable maximize button and restore normal size constraints
+            was_visible = self.isVisible()
+            self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+            if was_visible:
+                self.show()
+
             self.setMinimumSize(self.normal_min_width, self.normal_min_height)
+            self.setMaximumSize(16777215, 16777215)
 
             # Show widgets
             if hasattr(self, "library_widget"):
@@ -858,8 +892,7 @@ class AudiobookPlayerWindow(QMainWindow):
         self.statusBar().setVisible(enabled)
         if getattr(self, "minimal_interface", False):
             h = self.get_minimal_height()
-            self.setMinimumSize(self.minimal_width, h)
-            self.resize(self.minimal_width, h)
+            self.setFixedSize(self.minimal_width, h)
         self.save_settings()
 
     def toggle_remember_filter_folders(self, enabled: bool):
@@ -1085,6 +1118,7 @@ class AudiobookPlayerWindow(QMainWindow):
             "Display", "window_geometry", fallback=None
         )
         self.normal_geometry = config.get("Display", "normal_geometry", fallback=None)
+        self.minimal_geometry = config.get("Display", "minimal_geometry", fallback=None)
         self.normal_splitter_state = config.get(
             "Display", "normal_splitter_state", fallback=None
         )
@@ -1094,8 +1128,10 @@ class AudiobookPlayerWindow(QMainWindow):
         self.normal_min_height = config.getint(
             "Display", "normal_min_height", fallback=450
         )
-        self.minimal_width = config.getint("Display", "minimal_width", fallback=535)
-        self.minimal_height = config.getint("Display", "minimal_height", fallback=270)
+        self.minimal_width = config.getint("Display", "minimal_width", fallback=545)
+        self.minimal_height = config.getint("Display", "minimal_height", fallback=275)
+        if self.minimal_height < 275:
+            self.minimal_height = 275
         self.current_theme = config.get("Display", "theme", fallback="dark")
         self.accent_color = config.get("Appearance", "accent_color", fallback="")
         self.window_color = config.get("Appearance", "window_color", fallback="")
@@ -1413,8 +1449,8 @@ class AudiobookPlayerWindow(QMainWindow):
             "window_y": "100",
             "normal_min_width": "700",
             "normal_min_height": "450",
-            "minimal_width": "535",
-            "minimal_height": "270",
+            "minimal_width": "545",
+            "minimal_height": "275",
             "language": "en",
             "show_statusbar": "False",
         }
@@ -1485,8 +1521,12 @@ class AudiobookPlayerWindow(QMainWindow):
         config["Display"]["window_geometry"] = (
             self.saveGeometry().toHex().data().decode()
         )
+        if getattr(self, "minimal_interface", False):
+            self.minimal_geometry = self.saveGeometry().toHex().data().decode()
         if self.normal_geometry:
             config["Display"]["normal_geometry"] = self.normal_geometry
+        if getattr(self, "minimal_geometry", None):
+            config["Display"]["minimal_geometry"] = self.minimal_geometry
         if self.normal_splitter_state:
             config["Display"]["normal_splitter_state"] = self.normal_splitter_state
         config["Display"]["normal_min_width"] = str(self.normal_min_width)
@@ -1845,8 +1885,7 @@ class AudiobookPlayerWindow(QMainWindow):
             self._load_subtitles_for_current_file()
         if getattr(self, "minimal_interface", False):
             h = self.get_minimal_height()
-            self.setMinimumSize(self.minimal_width, h)
-            self.resize(self.minimal_width, h)
+            self.setFixedSize(self.minimal_width, h)
 
     def _load_subtitles_for_current_file(self):
         """Load SRT subtitles for the current file if available, otherwise clear the panel"""
@@ -2800,7 +2839,11 @@ class AudiobookPlayerWindow(QMainWindow):
         visibility = {k: (k in visible_keys) for k in PLAYER_BUTTON_WIDTHS}
 
         player_min_w, normal_min_w = self.calculate_player_min_width(visible_keys)
-        self.minimal_width = player_min_w
+        margins_w = 10
+        if hasattr(self, "centralWidget") and self.centralWidget() and self.centralWidget().layout():
+            m = self.centralWidget().layout().contentsMargins()
+            margins_w = m.left() + m.right()
+        self.minimal_width = player_min_w + margins_w
         self.normal_min_width = normal_min_w
 
         if hasattr(self, "player_widget") and self.player_widget:
@@ -2809,11 +2852,11 @@ class AudiobookPlayerWindow(QMainWindow):
 
         if getattr(self, "minimal_interface", False):
             mh = self.get_minimal_height()
-            self.setMinimumSize(self.minimal_width, mh)
-            if self.width() > self.minimal_width:
-                self.resize(self.minimal_width, mh)
+            self.setFixedSize(self.minimal_width, mh)
         else:
             self.setMinimumSize(self.normal_min_width, self.normal_min_height)
+            if hasattr(self, "setMaximumSize"):
+                self.setMaximumSize(16777215, 16777215)
 
     def show_appearance_settings(self):
         """Display the unified settings dialog opened on the Appearance tab"""

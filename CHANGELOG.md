@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [1.8.27]
 - **UI / Player**: Fixed settings popups for player buttons (Pitch, Noise Suppression, Sleep Timer, etc.) going off the screen edges when the window is maximized.
+- **UI / Minimal Player (`P`)**: Fixed entering minimal mode from a maximized or fullscreen window, added remembering window position in minimal mode, disabled window resizing and the maximize button, and adjusted the minimal window dimensions to match the player panel.
 
 ## [1.8.26]
 - **UI / Grid View**: Fixed tile flickering and cursor jumping in the "In Progress" filter after finishing an audiobook.

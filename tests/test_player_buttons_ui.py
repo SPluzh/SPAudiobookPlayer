@@ -172,15 +172,15 @@ def test_apply_player_buttons_settings(qapp):
 
     # Apply all buttons visible
     window.apply_player_buttons_settings(DEFAULT_PLAYER_BUTTONS_ORDER, DEFAULT_PLAYER_BUTTONS_VISIBLE)
-    assert window.minimal_width == 535
+    assert window.minimal_width == 545
     assert window.normal_min_width == 700
     assert window.player_widget.minimumWidth() == 535
     assert window.player_widget.action_buttons["id3"].isHidden() is False
 
-    # Disable id3: should reduce minimum width by 45px (to 490px)
+    # Disable id3: should reduce minimum width by 45px (to 490px player / 500px window)
     without_id3_visible = DEFAULT_PLAYER_BUTTONS_VISIBLE.replace("id3,", "")
     window.apply_player_buttons_settings(DEFAULT_PLAYER_BUTTONS_ORDER, without_id3_visible)
-    assert window.minimal_width == 490
+    assert window.minimal_width == 500
     assert window.normal_min_width == 655
     assert window.player_widget.minimumWidth() == 490
     assert window.player_widget.action_buttons["id3"].isHidden() is True
