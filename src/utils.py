@@ -76,7 +76,7 @@ def get_colored_svg_icon(path_str: str, color_hex: str, stroke_width: float) -> 
         return QIcon(pixmap)
     return QIcon(path_str)
 
-def get_icon(name: str, icons_dir: Path = None, active_color: str = None) -> QIcon:
+def get_icon(name: str, icons_dir: Path = None, active_color: str = None, stroke_width: float = None) -> QIcon:
     """
     Load an icon by name from the specified or default icons directory
     
@@ -84,6 +84,7 @@ def get_icon(name: str, icons_dir: Path = None, active_color: str = None) -> QIc
         name: Icon name (without extension)
         icons_dir: Path to the icons folder (defaults to ./resources/icons)
         active_color: Optional hex color for State.On (checked) state
+        stroke_width: Optional SVG stroke width override
     
     Returns:
         QIcon or an empty icon if not found
@@ -91,27 +92,29 @@ def get_icon(name: str, icons_dir: Path = None, active_color: str = None) -> QIc
     if icons_dir is None:
         icons_dir = get_base_path() / "resources" / "icons"
     
+    sw = stroke_width if stroke_width is not None else ICON_STROKE_WIDTH
+
     # SVG has priority
     svg_path = icons_dir / f"{name}.svg"
     if svg_path.exists():
         if active_color:
             icon = QIcon()
             # Render normal/off state
-            pixmap_off = get_colored_svg_pixmap(str(svg_path), ICON_COLOR, ICON_STROKE_WIDTH)
+            pixmap_off = get_colored_svg_pixmap(str(svg_path), ICON_COLOR, sw)
             if pixmap_off:
                 icon.addPixmap(pixmap_off, QIcon.Mode.Normal, QIcon.State.Off)
                 icon.addPixmap(pixmap_off, QIcon.Mode.Active, QIcon.State.Off)
                 icon.addPixmap(pixmap_off, QIcon.Mode.Selected, QIcon.State.Off)
             
             # Render checked/on state
-            pixmap_on = get_colored_svg_pixmap(str(svg_path), active_color, ICON_STROKE_WIDTH)
+            pixmap_on = get_colored_svg_pixmap(str(svg_path), active_color, sw)
             if pixmap_on:
                 icon.addPixmap(pixmap_on, QIcon.Mode.Normal, QIcon.State.On)
                 icon.addPixmap(pixmap_on, QIcon.Mode.Active, QIcon.State.On)
                 icon.addPixmap(pixmap_on, QIcon.Mode.Selected, QIcon.State.On)
             return icon
         else:
-            return get_colored_svg_icon(str(svg_path), ICON_COLOR, ICON_STROKE_WIDTH)
+            return get_colored_svg_icon(str(svg_path), ICON_COLOR, sw)
         
     # Fallback to other formats
     for ext in ['.png', '.ico']:

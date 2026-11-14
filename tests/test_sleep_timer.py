@@ -142,26 +142,37 @@ def test_timer_chapter_button_toggles_mode_and_stays_synced():
     try:
         assert isinstance(widget.timer_chapter_btn, QPushButton)
         assert widget.timer_chapter_btn.isCheckable()
+        assert not widget.timer_chapter_btn.icon().isNull()
         assert widget.timer_mode == "minutes"
         assert not widget.timer_chapter_btn.isChecked()
+        assert widget.timer_btn.icon().isNull()
 
-        # Check end_of_chapter (should keep popup open)
+        # Check end_of_chapter (should keep popup open and show next icon on timer_btn)
         widget.show_timer_popup()
         assert widget.timer_popup.isVisible()
         widget.timer_chapter_btn.setChecked(True)
         widget._on_timer_chapter_clicked(True)
         assert widget.timer_mode == "end_of_chapter"
         assert widget.timer_btn.isChecked()
+        assert not widget.timer_btn.icon().isNull()
+        assert widget.timer_btn.text() == ""
         assert widget.timer_popup.isVisible()
 
-        # Deactivating timer keeps checkbox reflecting selected mode
+        # Deactivating timer keeps checkbox reflecting selected mode and clears icon
         widget.set_timer_active(False)
         assert widget.timer_chapter_btn.isChecked()
+        assert widget.timer_btn.icon().isNull()
 
-        # Uncheck switches back to minutes
+        # Re-activating in end_of_chapter mode restores icon
+        widget.set_timer_active(True, text="End")
+        assert not widget.timer_btn.icon().isNull()
+        assert widget.timer_btn.text() == ""
+
+        # Uncheck switches back to minutes and clears icon
         widget.timer_chapter_btn.setChecked(False)
         widget._on_timer_chapter_clicked(False)
         assert widget.timer_mode == "minutes"
+        assert widget.timer_btn.icon().isNull()
     finally:
         widget.close()
         widget.deleteLater()
@@ -206,6 +217,34 @@ def test_timer_preset_buttons_above_slider_update_timer():
         assert widget.timer_minutes == 60
         assert widget.timer_slider.value() == 60
         assert emitted_minutes[-1] == 60
+    finally:
+        widget.close()
+        widget.deleteLater()
+
+
+def test_timer_button_blinking_corner_icon_syncs_with_active_state():
+    from player import PlayerWidget
+
+    widget = PlayerWidget()
+    try:
+        assert not widget.timer_btn._timer_running
+        assert not widget.timer_btn._blink_timer.isActive()
+
+        widget.set_timer_active(True, text="15m")
+        assert widget.timer_btn._timer_running
+        assert widget.timer_btn._blink_timer.isActive()
+        assert widget.timer_btn._blink_visible
+
+        # Render with corner timer icon visible and hidden
+        widget.timer_btn.grab()
+        widget.timer_btn._on_blink_timeout()
+        assert not widget.timer_btn._blink_visible
+        widget.timer_btn.grab()
+
+        widget.set_timer_active(False)
+        assert not widget.timer_btn._timer_running
+        assert not widget.timer_btn._blink_timer.isActive()
+        assert not widget.timer_btn._blink_visible
     finally:
         widget.close()
         widget.deleteLater()

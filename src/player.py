@@ -7,8 +7,8 @@ from PyQt6.QtWidgets import (
     QFrame, QGridLayout, QStyle, QStyleOptionSlider, QStyleOptionProgressBar,
     QSplitter
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, pyqtProperty
-from PyQt6.QtGui import QPainter, QPen, QColor, QPaintEvent
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QRect, QTimer, pyqtProperty
+from PyQt6.QtGui import QPainter, QPen, QColor, QPaintEvent, QIcon
 
 from bass_player import BassPlayer
 from database import DatabaseManager
@@ -688,6 +688,50 @@ class ClickableSlider(QSlider):
         return int(max(self.minimum(), min(self.maximum(), val)))
 
 
+class TimerButton(QPushButton):
+    """Timer button that displays a blinking clock icon in the top-right corner while active"""
+
+    def __init__(self, text: str = "", parent: Optional[QWidget] = None):
+        super().__init__(text, parent)
+        self._timer_running = False
+        self._blink_visible = False
+        self._corner_icon = QIcon()
+        self._blink_timer = QTimer(self)
+        self._blink_timer.setInterval(1000)
+        self._blink_timer.timeout.connect(self._on_blink_timeout)
+        self.toggled.connect(self.set_timer_running)
+
+    def set_corner_icon(self, icon: QIcon):
+        """Set the clock icon rendered in the top-right corner"""
+        self._corner_icon = icon
+        self.update()
+
+    def _on_blink_timeout(self):
+        """Toggle corner clock icon visibility and repaint"""
+        self._blink_visible = not self._blink_visible
+        self.update()
+
+    def set_timer_running(self, active: bool):
+        """Start or stop the blinking corner clock icon"""
+        if active == self._timer_running:
+            return
+        self._timer_running = active
+        if active:
+            self._blink_visible = True
+            self._blink_timer.start()
+        else:
+            self._blink_timer.stop()
+            self._blink_visible = False
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent):
+        """Draw standard button and blinking clock icon in top-right corner when active"""
+        super().paintEvent(event)
+        if self._timer_running and self._blink_visible and not self._corner_icon.isNull():
+            painter = QPainter(self)
+            self._corner_icon.paint(painter, QRect(self.width() - 12, 2, 10, 10))
+
+
 class BookProgressBar(QProgressBar):
     """A progress bar that can display markers for bookmarks"""
     def __init__(self, parent=None):
@@ -814,9 +858,10 @@ class PlayerWidget(QWidget):
         icon_size = QSize(20, 20) # Added as per instruction
         
         # Sleep Timer Toggle (placed to the left of ID3 button)
-        self.timer_btn = QPushButton(tr("player.btn_timer"))
+        self.timer_btn = TimerButton(tr("player.btn_timer"))
         self.timer_btn.setCheckable(True)
         self.timer_btn.setFixedWidth(40)
+        self.timer_btn.setIconSize(QSize(14, 14))
         self.timer_btn.setObjectName("timerBtn")
         self.timer_btn.setToolTip(tr("player.tooltip_timer"))
         self.timer_btn.clicked.connect(self._on_timer_btn_clicked)
@@ -1126,6 +1171,7 @@ class PlayerWidget(QWidget):
 
         self.timer_chapter_btn = QPushButton(tr("player.timer_end_of_chapter"))
         self.timer_chapter_btn.setCheckable(True)
+        self.timer_chapter_btn.setIconSize(QSize(14, 14))
         self.timer_chapter_btn.setObjectName("timerChapterBtn")
         self.timer_chapter_btn.clicked.connect(self._on_timer_chapter_clicked)
         timer_popup_layout.addWidget(self.timer_chapter_btn)
@@ -1327,14 +1373,22 @@ class PlayerWidget(QWidget):
     def load_icons(self):
         self.play_icon = get_icon("play")
         self.pause_icon = get_icon("pause")
+        self.next_icon = get_icon("next")
+        self.timer_next_icon = get_icon("next", stroke_width=3.0)
         
         self.play_btn.setIcon(self.play_icon)
         self.btn_prev.setIcon(get_icon("prev"))
-        self.btn_next.setIcon(get_icon("next"))
+        self.btn_next.setIcon(self.next_icon)
         self.btn_rw10.setIcon(get_icon("rewind_10"))
         self.btn_rw60.setIcon(get_icon("rewind_60"))
         self.btn_ff10.setIcon(get_icon("forward_10"))
         self.btn_ff60.setIcon(get_icon("forward_60"))
+        if hasattr(self, 'timer_chapter_btn') and self.timer_chapter_btn:
+            self.timer_chapter_btn.setIcon(self.timer_next_icon)
+        if hasattr(self, 'timer_btn') and self.timer_btn:
+            self.timer_btn.set_corner_icon(get_icon("info_duration", stroke_width=2.6))
+            if self.timer_btn.isChecked() and self.timer_mode == "end_of_chapter":
+                self.timer_btn.setIcon(self.timer_next_icon)
     
     def on_volume_changed(self, value: int):
         self.volume_label.setText(trf("formats.percent", value=value))
@@ -1658,6 +1712,7 @@ class PlayerWidget(QWidget):
         else:
             # Turning OFF
             self.timer_toggled_signal.emit(False)
+            self.timer_btn.setIcon(QIcon())
             self.timer_btn.setText(tr("player.btn_timer"))
             self.timer_btn.setToolTip(tr("player.tooltip_timer"))
             self.timer_chapter_btn.setChecked(self.timer_mode == "end_of_chapter")
@@ -1675,6 +1730,7 @@ class PlayerWidget(QWidget):
         self.timer_mode = "minutes"
         self.timer_val_label.setText(trf("player.timer_minutes", mins=value))
         self.timer_chapter_btn.setChecked(False)
+        self.timer_btn.setIcon(QIcon())
         self.timer_minutes_changed_signal.emit(value)
         self.timer_mode_changed_signal.emit("minutes")
         if not self.timer_btn.isChecked():
@@ -1685,12 +1741,15 @@ class PlayerWidget(QWidget):
         """Handle 'End of chapter' checkbox click in sleep timer popup"""
         if checked:
             self.timer_mode = "end_of_chapter"
+            self.timer_btn.setIcon(self.timer_next_icon)
+            self.timer_btn.setText("")
             self.timer_mode_changed_signal.emit("end_of_chapter")
             if not self.timer_btn.isChecked():
                 self.timer_btn.setChecked(True)
                 self.timer_toggled_signal.emit(True)
         else:
             self.timer_mode = "minutes"
+            self.timer_btn.setIcon(QIcon())
             if self.timer_btn.isChecked():
                 self.timer_mode_changed_signal.emit("minutes")
 
@@ -1699,12 +1758,19 @@ class PlayerWidget(QWidget):
         self.timer_btn.blockSignals(True)
         self.timer_btn.setChecked(active)
         self.timer_btn.blockSignals(False)
+        self.timer_btn.set_timer_running(active)
         if active:
-            if text:
-                self.timer_btn.setText(text)
+            if self.timer_mode == "end_of_chapter":
+                self.timer_btn.setIcon(self.timer_next_icon)
+                self.timer_btn.setText("")
+            else:
+                self.timer_btn.setIcon(QIcon())
+                if text:
+                    self.timer_btn.setText(text)
             if tooltip:
                 self.timer_btn.setToolTip(tooltip)
         else:
+            self.timer_btn.setIcon(QIcon())
             self.timer_btn.setText(tr("player.btn_timer"))
             self.timer_btn.setToolTip(tr("player.tooltip_timer"))
         self.timer_chapter_btn.setChecked(self.timer_mode == "end_of_chapter")
