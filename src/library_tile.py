@@ -1604,6 +1604,10 @@ class VirtualTileCanvas(QWidget):
         super().destroy(destroyWindow, destroySubWindows)
 
     def populate(self, tree_root_item):
+        self.hovered_block = None
+        self.hovered_book = None
+        self.hovered_field = None
+        self.setCursor(Qt.CursorShape.ArrowCursor)
         self.tree_root_item = tree_root_item
         self.rebuild_blocks()
         self.update_layout()

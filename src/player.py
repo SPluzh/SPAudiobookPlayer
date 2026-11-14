@@ -45,6 +45,7 @@ class PlaybackController:
 
         # Stream end callback flag
         self._stream_end_pending = False
+        self.is_finished = False
         self.player.on_stream_end = self._on_stream_ended
         self.on_load_start = None
         self.on_load_error = None
@@ -74,6 +75,7 @@ class PlaybackController:
     def load_audiobook(self, audiobook_path: str) -> bool:
         """Load audiobook data from the database and prepare the player for playback"""
         self._stream_end_pending = False
+        self.is_finished = False
         self.player.pause()
         
         # Save current progress before switching, but DO NOT update the timestamp
@@ -369,6 +371,7 @@ class PlaybackController:
             return False
         
         self._stream_end_pending = False
+        self.is_finished = False
         self._target_seek_position = None
         was_playing = self.player.is_playing()
         self.current_file_index = index
@@ -446,6 +449,7 @@ class PlaybackController:
         else:
             # End of collection reached
             self.player.stop()
+            self.is_finished = True
             
             if self.current_audiobook_id and self.total_duration > 0:
                 self.db.mark_audiobook_completed(
@@ -459,6 +463,7 @@ class PlaybackController:
     
     def prev_file(self) -> bool:
         """Switch to the previous file or restart the current one based on position"""
+        self.is_finished = False
         current_file_info = self.files_list[self.current_file_index]
         start_offset = current_file_info.get('start_offset', 0)
         
@@ -494,6 +499,8 @@ class PlaybackController:
         max_pos = start_offset + chapter_duration if chapter_duration > 0 else self.player.get_duration()
 
         target_pos = max(min_pos, min(max_pos, current_pos + seconds))
+        if seconds < 0 or target_pos < max_pos - 1.5:
+            self.is_finished = False
         self.player.set_position(target_pos)
     
     def calculate_global_position(self):
@@ -1090,6 +1097,18 @@ class PlayerWidget(QWidget):
         timer_popup_layout.setContentsMargins(8, 8, 8, 8)
         timer_popup_layout.setSpacing(6)
 
+        timer_presets_row = QHBoxLayout()
+        timer_presets_row.setSpacing(4)
+        self.timer_preset_btns = {}
+        for mins in (5, 15, 30, 60):
+            btn = QPushButton(str(mins))
+            btn.setObjectName("timerPresetBtn")
+            btn.setToolTip(trf("player.timer_minutes", mins=mins))
+            btn.clicked.connect(lambda _checked=False, m=mins: self._on_timer_preset_clicked(m))
+            timer_presets_row.addWidget(btn)
+            self.timer_preset_btns[mins] = btn
+        timer_popup_layout.addLayout(timer_presets_row)
+
         timer_slider_row = QHBoxLayout()
         timer_slider_row.setSpacing(6)
         self.timer_slider = ClickableSlider(Qt.Orientation.Horizontal)
@@ -1643,6 +1662,13 @@ class PlayerWidget(QWidget):
             self.timer_btn.setToolTip(tr("player.tooltip_timer"))
             self.timer_chapter_btn.setChecked(self.timer_mode == "end_of_chapter")
 
+    def _on_timer_preset_clicked(self, minutes: int):
+        """Handle preset button click in sleep timer popup"""
+        self.timer_slider.blockSignals(True)
+        self.timer_slider.setValue(minutes)
+        self.timer_slider.blockSignals(False)
+        self._on_timer_slider_changed(minutes)
+
     def _on_timer_slider_changed(self, value: int):
         """Handle minutes slider change in sleep timer popup"""
         self.timer_minutes = value
@@ -1663,7 +1689,6 @@ class PlayerWidget(QWidget):
             if not self.timer_btn.isChecked():
                 self.timer_btn.setChecked(True)
                 self.timer_toggled_signal.emit(True)
-            self.timer_popup.hide()
         else:
             self.timer_mode = "minutes"
             if self.timer_btn.isChecked():
@@ -1768,6 +1793,9 @@ class PlayerWidget(QWidget):
             self.timer_chapter_btn.setText(tr("player.timer_end_of_chapter"))
         if hasattr(self, 'timer_val_label') and self.timer_val_label:
             self.timer_val_label.setText(trf("player.timer_minutes", mins=self.timer_minutes))
+        if hasattr(self, 'timer_preset_btns') and self.timer_preset_btns:
+            for mins, btn in self.timer_preset_btns.items():
+                btn.setToolTip(trf("player.timer_minutes", mins=mins))
 
         self.id3_btn.setText(tr("player.btn_id3"))
         self.id3_btn.setToolTip(tr("player.show_id3"))

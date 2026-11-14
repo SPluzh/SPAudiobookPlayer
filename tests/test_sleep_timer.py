@@ -145,11 +145,14 @@ def test_timer_chapter_button_toggles_mode_and_stays_synced():
         assert widget.timer_mode == "minutes"
         assert not widget.timer_chapter_btn.isChecked()
 
-        # Check end_of_chapter
+        # Check end_of_chapter (should keep popup open)
+        widget.show_timer_popup()
+        assert widget.timer_popup.isVisible()
         widget.timer_chapter_btn.setChecked(True)
         widget._on_timer_chapter_clicked(True)
         assert widget.timer_mode == "end_of_chapter"
         assert widget.timer_btn.isChecked()
+        assert widget.timer_popup.isVisible()
 
         # Deactivating timer keeps checkbox reflecting selected mode
         widget.set_timer_active(False)
@@ -159,6 +162,50 @@ def test_timer_chapter_button_toggles_mode_and_stays_synced():
         widget.timer_chapter_btn.setChecked(False)
         widget._on_timer_chapter_clicked(False)
         assert widget.timer_mode == "minutes"
+    finally:
+        widget.close()
+        widget.deleteLater()
+
+
+def test_timer_preset_buttons_above_slider_update_timer():
+    from player import PlayerWidget
+
+    widget = PlayerWidget()
+    try:
+        assert list(widget.timer_preset_btns.keys()) == [5, 15, 30, 60]
+
+        popup_layout = widget.timer_popup.layout()
+        # Row 0: preset buttons, Row 1: slider + label, Row 2: end of chapter button
+        presets_item = popup_layout.itemAt(0).layout()
+        slider_item = popup_layout.itemAt(1).layout()
+        assert presets_item is not None
+        assert slider_item is not None
+        assert slider_item.indexOf(widget.timer_slider) != -1
+        for idx, mins in enumerate((5, 15, 30, 60)):
+            assert presets_item.itemAt(idx).widget() is widget.timer_preset_btns[mins]
+            assert widget.timer_preset_btns[mins].text() == str(mins)
+
+        emitted_minutes = []
+        widget.timer_minutes_changed_signal.connect(emitted_minutes.append)
+
+        # Switch to end_of_chapter first, then click 15 preset
+        widget.timer_chapter_btn.setChecked(True)
+        widget._on_timer_chapter_clicked(True)
+        assert widget.timer_mode == "end_of_chapter"
+
+        widget.timer_preset_btns[15].click()
+        assert widget.timer_minutes == 15
+        assert widget.timer_slider.value() == 15
+        assert widget.timer_mode == "minutes"
+        assert not widget.timer_chapter_btn.isChecked()
+        assert widget.timer_btn.isChecked()
+        assert emitted_minutes[-1] == 15
+
+        # Clicking 60 also works
+        widget.timer_preset_btns[60].click()
+        assert widget.timer_minutes == 60
+        assert widget.timer_slider.value() == 60
+        assert emitted_minutes[-1] == 60
     finally:
         widget.close()
         widget.deleteLater()

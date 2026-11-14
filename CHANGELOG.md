@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.26]
+- **UI / Grid View**: Fixed tile flickering and cursor jumping in the "In Progress" filter after finishing an audiobook.
+
 ## [1.8.25]
 - **UI / Taskbar**: Fixed missing icons on Windows taskbar playback buttons; they now match the player's icon color and thickness settings.
 

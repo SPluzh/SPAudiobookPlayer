@@ -2134,6 +2134,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
         # If the player is not yet playing (e.g. user selected a book), start now
         if not self.player.is_playing() and not restore_paused:
+            self.playback_controller.is_finished = False
             self.player.play()
 
         if self.player.is_playing():
@@ -2214,6 +2215,7 @@ class AudiobookPlayerWindow(QMainWindow):
             self.playback_controller.files_list = []
             self.playback_controller.saved_file_index = 0
             self.playback_controller.saved_position = 0
+            self.playback_controller.is_finished = False
 
             # Clear active subtitles
             if hasattr(self.player_widget, 'subtitle_panel'):
@@ -2269,6 +2271,7 @@ class AudiobookPlayerWindow(QMainWindow):
                     rewind_amount = min(30, 5 + (pause_duration / 30.0))
                     self.playback_controller.rewind(-rewind_amount)
 
+            self.playback_controller.is_finished = False
             self.player.play()
             self.last_pause_time = None
             self.taskbar_progress.set_normal()
@@ -2337,6 +2340,15 @@ class AudiobookPlayerWindow(QMainWindow):
             )
             self._load_subtitles_for_current_file()
         else:
+            if self.delegate:
+                self.delegate.is_paused = True
+                self.library_widget.tree.viewport().update()
+                if hasattr(self.library_widget, "update_tile_playback_state"):
+                    self.library_widget.update_tile_playback_state()
+            self.player_widget.set_playing(False)
+            if hasattr(self, "thumbnail_buttons"):
+                self.thumbnail_buttons.update_play_state(False)
+            self.taskbar_progress.set_paused()
             self.statusBar().showMessage(tr("status.audiobook_complete"))
         self.save_last_session()
         self.refresh_audiobook_in_tree()
@@ -2388,6 +2400,8 @@ class AudiobookPlayerWindow(QMainWindow):
         if chapter_duration > 0:
             target_pos = start_offset + (normalized * chapter_duration)
             self.playback_controller._target_seek_position = None  # Cancel any pending auto-seek retries
+            if target_pos < start_offset + chapter_duration - 1.5:
+                self.playback_controller.is_finished = False
             self.player.set_position(target_pos)
             self.playback_controller.save_current_progress()
 
@@ -2655,8 +2669,13 @@ class AudiobookPlayerWindow(QMainWindow):
 
         # 2. Fallback: position-based detection (safety net if callback fails or file stops early)
         # Only trigger when playback has actually stopped AND we are near the end.
-        # This avoids cutting off audio that is still playing.
-        if not self.player.is_playing() and duration > 0 and pos >= chapter_end - 1.5:
+        # This avoids cutting off audio that is still playing or re-triggering after completion.
+        if (
+            not self.playback_controller.is_finished
+            and not self.player.is_playing()
+            and duration > 0
+            and pos >= chapter_end - 1.5
+        ):
             self.on_next_clicked(auto_transition=True)
 
     def rescan_directory(self, target_path: str = "", force_rescan: bool = False):
