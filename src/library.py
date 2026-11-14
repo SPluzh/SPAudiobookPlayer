@@ -58,7 +58,9 @@ from PyQt6.QtGui import (
     QPixmap,
     QBrush,
     QColor,
+    QCursor,
     QFont,
+    QHoverEvent,
     QPen,
     QPainter,
     QPainterPath,
@@ -1828,6 +1830,10 @@ class LibraryWidget(QWidget):
         vbar = self.tree.verticalScrollBar()
         saved_scroll = vbar.value()
         self.tree._suppress_scroll = True
+        self.tree._context_menu_open = True
+        canvas = self.tile_flow.canvas if hasattr(self, "tile_flow") and self.tile_flow else None
+        if canvas is not None:
+            canvas._context_menu_open = True
         try:
             self.tree.setCurrentItem(item)
             vbar.setValue(saved_scroll)
@@ -2082,8 +2088,64 @@ class LibraryWidget(QWidget):
                 menu.exec(self.tree.viewport().mapToGlobal(pos))
 
         finally:
+            self.tree._context_menu_open = False
+            if canvas is not None:
+                canvas._context_menu_open = False
             self.tree._suppress_scroll = False
             vbar.setValue(saved_scroll)
+            self._sync_hover_after_context_menu()
+
+    def _sync_hover_after_context_menu(self):
+        """Reconcile hover state in list and grid views once the context menu closes."""
+        has_modal = QApplication.activeModalWidget() is not None
+        global_pos = QCursor.pos()
+        widget_at_cursor = None if has_modal else QApplication.widgetAt(global_pos)
+
+        vp = self.tree.viewport()
+        vp_pos = vp.mapFromGlobal(global_pos)
+        is_over_tree = (
+            not has_modal
+            and vp.isVisible()
+            and vp.rect().contains(vp_pos)
+            and (widget_at_cursor is vp or (widget_at_cursor is not None and self.tree.isAncestorOf(widget_at_cursor)))
+        )
+        if is_over_tree:
+            self.tree._update_hover_at(vp_pos)
+            QApplication.sendEvent(
+                vp,
+                QHoverEvent(
+                    QEvent.Type.HoverMove,
+                    QPointF(vp_pos),
+                    QPointF(global_pos),
+                    QPointF(vp_pos),
+                ),
+            )
+        else:
+            self.tree.clear_hover()
+            if vp.isVisible():
+                QApplication.sendEvent(
+                    vp,
+                    QHoverEvent(
+                        QEvent.Type.HoverLeave,
+                        QPointF(-1, -1),
+                        QPointF(global_pos),
+                        QPointF(vp_pos),
+                    ),
+                )
+
+        canvas = self.tile_flow.canvas if hasattr(self, "tile_flow") and self.tile_flow else None
+        if canvas is not None:
+            canvas_pos = canvas.mapFromGlobal(global_pos)
+            is_over_canvas = (
+                not has_modal
+                and canvas.isVisible()
+                and canvas.rect().contains(canvas_pos)
+                and (widget_at_cursor is canvas or (widget_at_cursor is not None and canvas.isAncestorOf(widget_at_cursor)))
+            )
+            if is_over_canvas:
+                canvas._update_hover_at(canvas_pos)
+            else:
+                canvas.clear_hover()
 
 
     def open_opus_converter(self, clicked_path: str):

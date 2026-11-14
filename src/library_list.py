@@ -8,6 +8,7 @@ from functools import lru_cache
 import zlib
 
 from PyQt6.QtCore import (
+    QEvent,
     QModelIndex,
     QPoint,
     QPointF,
@@ -21,6 +22,7 @@ from PyQt6.QtCore import (
 from PyQt6.QtGui import (
     QBrush,
     QColor,
+    QCursor,
     QFont,
     QFontMetrics,
     QIcon,
@@ -1520,6 +1522,7 @@ class LibraryTree(QTreeWidget):
         # When True, scrollTo() calls from Qt internals (focus changes, etc.) are ignored.
         # Set to True during context menu to prevent the list from jumping.
         self._suppress_scroll = False
+        self._context_menu_open = False
 
     def _get_all_tree_items(self) -> list:
         """Traverse the tree to get all items in pre-order traversal (visual sequence)"""
@@ -1576,8 +1579,8 @@ class LibraryTree(QTreeWidget):
         else:
             super().paintEvent(event)
 
-    def leaveEvent(self, event):
-        """Clear hover state in the delegate when the mouse leaves the widget viewport"""
+    def clear_hover(self):
+        """Clear delegate hover state and reset cursor."""
         delegate = self.itemDelegate()
         if delegate and hasattr(delegate, "hovered_index"):
             delegate.hovered_index = None
@@ -1585,30 +1588,49 @@ class LibraryTree(QTreeWidget):
                 delegate.hovered_field = None
             delegate.mouse_pos = None
             self.viewport().update()
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def viewportEvent(self, event):
+        """Prevent Qt from clearing row hover highlight while a context menu is open."""
+        if event.type() in (QEvent.Type.Leave, QEvent.Type.HoverLeave):
+            cursor_pos = self.viewport().mapFromGlobal(QCursor.pos())
+            if self._context_menu_open or self.viewport().rect().contains(cursor_pos):
+                return True
+        return super().viewportEvent(event)
+
+    def leaveEvent(self, event):
+        """Clear hover state in the delegate when the mouse leaves the widget viewport"""
+        cursor_pos = self.viewport().mapFromGlobal(QCursor.pos())
+        if self._context_menu_open or self.viewport().rect().contains(cursor_pos):
+            return
+        self.clear_hover()
         super().leaveEvent(event)
 
     def mouseMoveEvent(self, event):
         """Track mouse position to detect hover over specialized UI elements like playback buttons"""
         super().mouseMoveEvent(event)
+        self._update_hover_at(event.pos())
 
+    def _update_hover_at(self, pos: QPoint):
+        """Update delegate hover state and cursor for the given viewport position."""
         # Check placeholder hover
         if self.topLevelItemCount() == 0 and not self.has_any_content:
             rect = get_placeholder_folder_rect(self.viewport().rect())
-            if rect.contains(QPointF(event.pos())):
+            if rect.contains(QPointF(pos)):
                 self.setCursor(Qt.CursorShape.PointingHandCursor)
                 return
             else:
                 self.setCursor(Qt.CursorShape.ArrowCursor)
                 return
 
-        index = self.indexAt(event.pos())
+        index = self.indexAt(pos)
 
         delegate = self.itemDelegate()
         if delegate and hasattr(delegate, "get_play_button_rect"):
             delegate.hovered_index = index if index.isValid() else None
             if hasattr(delegate, "hovered_field"):
                 delegate.hovered_field = None
-            delegate.mouse_pos = event.pos()
+            delegate.mouse_pos = pos
 
             if index.isValid():
                 item_type = index.data(Qt.ItemDataRole.UserRole + 1)
@@ -1618,7 +1640,7 @@ class LibraryTree(QTreeWidget):
                 # Check checkbox hover first for both folders and audiobooks
                 if self.mass_selection_mode and hasattr(delegate, "get_checkbox_rect"):
                     cb_rect = delegate.get_checkbox_rect(QRectF(icon_rect))
-                    if cb_rect.contains(QPointF(event.pos())):
+                    if cb_rect.contains(QPointF(pos)):
                         self.setCursor(Qt.CursorShape.PointingHandCursor)
                         self.viewport().update()
                         return
@@ -1630,7 +1652,7 @@ class LibraryTree(QTreeWidget):
 
                 if item_type == "audiobook":
                     play_rect = delegate.get_play_button_rect(QRectF(icon_rect))
-                    if play_rect.contains(QPointF(event.pos())):
+                    if play_rect.contains(QPointF(pos)):
                         self.setCursor(Qt.CursorShape.PointingHandCursor)
                         self.viewport().update()
                         return
@@ -1644,7 +1666,7 @@ class LibraryTree(QTreeWidget):
 
                     if has_fav_data:
                         heart_rect = delegate.get_heart_rect(QRectF(icon_rect))
-                        if heart_rect.contains(QPointF(event.pos())):
+                        if heart_rect.contains(QPointF(pos)):
                             self.setCursor(Qt.CursorShape.PointingHandCursor)
                             self.viewport().update()
                             return
@@ -1654,14 +1676,14 @@ class LibraryTree(QTreeWidget):
                     description = data[12] if data and len(data) > 12 else ""
                     if description:
                         info_rect = delegate.get_info_rect(QRectF(icon_rect))
-                        if info_rect.contains(QPointF(event.pos())):
+                        if info_rect.contains(QPointF(pos)):
                             self.setCursor(Qt.CursorShape.PointingHandCursor)
                             self.viewport().update()
                             return
 
                     # Check author hover
                     author_rect = delegate.get_author_rect(rect, index)
-                    if not author_rect.isEmpty() and author_rect.contains(event.pos()):
+                    if not author_rect.isEmpty() and author_rect.contains(pos):
                         delegate.hovered_field = "author"
                         self.setCursor(Qt.CursorShape.PointingHandCursor)
                         self.viewport().update()
@@ -1669,7 +1691,7 @@ class LibraryTree(QTreeWidget):
 
                     # Check narrator hover
                     narrator_rect = delegate.get_narrator_rect(rect, index)
-                    if not narrator_rect.isEmpty() and narrator_rect.contains(event.pos()):
+                    if not narrator_rect.isEmpty() and narrator_rect.contains(pos):
                         delegate.hovered_field = "narrator"
                         self.setCursor(Qt.CursorShape.PointingHandCursor)
                         self.viewport().update()
@@ -1679,7 +1701,7 @@ class LibraryTree(QTreeWidget):
                     if hasattr(delegate, "get_tags_rects"):
                         tags_rects = delegate.get_tags_rects(rect, index)
                         for tag, tag_rect in tags_rects:
-                            if tag_rect.contains(QPointF(event.pos())):
+                            if tag_rect.contains(QPointF(pos)):
                                 delegate.hovered_field = f"tag:{tag['id']}"
                                 self.setCursor(Qt.CursorShape.PointingHandCursor)
                                 self.viewport().update()

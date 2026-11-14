@@ -26,6 +26,7 @@ from PyQt6.QtGui import (
     QPixmap,
     QBrush,
     QColor,
+    QCursor,
     QFont,
     QPen,
     QPainter,
@@ -935,6 +936,8 @@ class BookTileWidget(QWidget):
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
+        if self.rect().contains(self.mapFromGlobal(QCursor.pos())):
+            return
         self.hovered = False
         self.hovered_field = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
@@ -1130,6 +1133,8 @@ class FolderHeaderWidget(QWidget):
         super().enterEvent(event)
 
     def leaveEvent(self, event):
+        if self.rect().contains(self.mapFromGlobal(QCursor.pos())):
+            return
         self.hovered = False
         self.update()
         super().leaveEvent(event)
@@ -1567,6 +1572,7 @@ class VirtualTileCanvas(QWidget):
         self.hovered_block = None
         self.hovered_book = None
         self.hovered_field = None
+        self._context_menu_open = False
 
         self.padding = 8
         self.play_icon = get_icon("play")
@@ -2209,8 +2215,11 @@ class VirtualTileCanvas(QWidget):
         return QRectF(x, y, cb_width, cb_height)
 
     def mouseMoveEvent(self, event):
-        pos = event.position().toPoint()
+        self._update_hover_at(event.position().toPoint())
+        super().mouseMoveEvent(event)
 
+    def _update_hover_at(self, pos: QPoint):
+        """Update hover state and cursor for the given canvas position."""
         old_hovered_block = self.hovered_block
         old_hovered_book = self.hovered_book
         old_hovered_field = self.hovered_field
@@ -2350,14 +2359,19 @@ class VirtualTileCanvas(QWidget):
         ):
             self.update()
 
-        super().mouseMoveEvent(event)
-
-    def leaveEvent(self, event):
+    def clear_hover(self):
+        """Clear tile hover state and reset cursor."""
         self.hovered_block = None
         self.hovered_book = None
         self.hovered_field = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
+
+    def leaveEvent(self, event):
+        cursor_pos = self.mapFromGlobal(QCursor.pos())
+        if self._context_menu_open or self.rect().contains(cursor_pos):
+            return
+        self.clear_hover()
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -3737,7 +3751,6 @@ class TileFlowWidget(QScrollArea):
                 self.canvas.update()
             else:
                 self.parent_library.tree.setCurrentItem(item)
-                self.parent_library.audiobook_selected.emit(path)
 
     def on_tile_double_clicked(self, path):
         item = self.parent_library.find_item_by_path(
