@@ -160,3 +160,94 @@ def test_play_button_loading_bar():
         btn.stop()
         btn.close()
 
+def test_url_loading_flag_set_before_on_load_start(tmp_path):
+    """_url_loading and load_token are already set when on_load_start fires"""
+    db, _ = setup_test_db(tmp_path)
+    player_mock = MagicMock()
+    player_mock.initialized = True
+    player_mock.is_playing.return_value = False
+
+    controller = PlaybackController(player_mock, db)
+    observed = []
+    controller.on_load_start = lambda url: observed.append((controller._url_loading, controller._load_token))
+
+    controller.load_audiobook('playlist.m3u')
+    assert observed == [(True, 1)]
+
+    controller.play_file_at_index(0)
+    assert observed[-1] == (True, 2)
+
+def test_stale_load_token_ignored_on_local_switch(tmp_path):
+    """Switching to a local track invalidates pending URL retries and clears _url_loading"""
+    db, _ = setup_test_db(tmp_path)
+    player_mock = MagicMock()
+    player_mock.initialized = True
+    player_mock.is_playing.return_value = False
+    player_mock.load.return_value = True
+
+    controller = PlaybackController(player_mock, db)
+    controller.load_audiobook('playlist.m3u')
+    assert controller._url_loading is True
+    stale_token = controller._load_token
+
+    # Switch to a local file
+    local_file = tmp_path / "local.mp3"
+    local_file.write_bytes(b"\x00" * 10)
+    controller.files_list.append({
+        'path': str(local_file),
+        'name': 'local.mp3',
+        'duration': 10.0,
+        'track_num': 2,
+        'tag_title': '',
+        'start_offset': 0.0,
+        'is_url': False,
+        'srt_path': ''
+    })
+    controller.play_file_at_index(1)
+
+    assert controller._url_loading is False
+    assert controller._load_token > stale_token
+
+    # Stale error callback from previous URL load must be ignored
+    load_errors = []
+    controller.on_load_error = lambda url: load_errors.append(url)
+    controller._url_load_context = {'file_info': {'path': 'http://x/1.mp3'}, 'load_token': stale_token, 'connect_attempt': 5}
+    controller._on_url_stream_error()
+    assert load_errors == []
+
+def test_bass_player_orphaned_thread_and_stale_generation():
+    """BassPlayer parks running StreamLoadThread in _orphaned_threads and frees stale chan0"""
+    import bass_player
+
+    bp = bass_player.BassPlayer.__new__(bass_player.BassPlayer)
+    bp.initialized = True
+    bp.chan = 0
+    bp.chan0 = 0
+    bp.has_fx = False
+    bp.is_streaming = False
+    bp._stream_load_thread = None
+    bp._orphaned_threads = []
+    bp._load_generation = 0
+    bp._pending_url = ''
+    bp._on_url_ready_cb = None
+    bp._on_url_error_cb = None
+
+    running_thread = MagicMock()
+    running_thread.isRunning.return_value = True
+    bp._stream_load_thread = running_thread
+
+    bp._invalidate_pending_url_load()
+    assert bp._load_generation == 1
+    assert running_thread in bp._orphaned_threads
+    running_thread.finished.connect.assert_called_once()
+
+    # Simulate finished cleanup
+    bp._cleanup_orphaned_thread(running_thread)
+    assert running_thread not in bp._orphaned_threads
+
+    # Stale _finish_url_load must free chan0 and not assign bp.chan0
+    with patch.object(bass_player, 'bass') as mock_bass:
+        bp._finish_url_load(chan0=999, generation=0)
+        mock_bass.BASS_StreamFree.assert_called_once_with(999)
+        assert bp.chan0 == 0
+

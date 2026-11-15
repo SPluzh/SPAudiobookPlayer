@@ -53,6 +53,7 @@ class PlaybackController:
         self.on_status_update: Optional[Callable[[str], None]] = None
         self._url_loading = False       # True while a URL is being loaded asynchronously
         self._url_load_context: dict = {}  # stores state needed after async load completes
+        self._load_token: int = 0       # increments on every track/book load to ignore stale callbacks
         self._target_seek_position: Optional[float] = None
         self.max_connect_attempts = 5
 
@@ -162,10 +163,9 @@ class PlaybackController:
             else:
                 abs_file_path = rel_file_path
 
+            self._load_token += 1
             if is_url:
-                # Async path: do not block the UI
-                if getattr(self, 'on_load_start', None):
-                    self.on_load_start(abs_file_path)
+                # Async path: set loading guard BEFORE on_load_start so re-entrant UI events see it
                 self._url_loading = True
                 self._url_load_context = {
                     'file_info': file_info,
@@ -174,13 +174,20 @@ class PlaybackController:
                     'start_playing': False,   # load_audiobook doesn't auto-play
                     'restore_paused': False,
                     'connect_attempt': 1,     # explicit reset for clean retry state
+                    'load_token': self._load_token,
                 }
+                if getattr(self, 'on_load_start', None):
+                    self.on_load_start(abs_file_path)
                 self.player.load_url_async(
                     abs_file_path,
                     on_ready=self._on_url_stream_ready,
                     on_error=self._on_url_stream_error,
                 )
                 return True  # return immediately; UI is not blocked
+
+            # Synchronous path for local files: clear any prior network loading state
+            self._url_loading = False
+            self._url_load_context = {}
 
             # Synchronous path for local files
             if self.player.load(abs_file_path):
@@ -233,6 +240,8 @@ class PlaybackController:
         # Note: self._url_loading remains True during the retry-seek phase
         # to guard database progress saving and prevent race conditions.
         ctx = self._url_load_context
+        if ctx.get('load_token') != self._load_token:
+            return
         file_info = ctx.get('file_info')
         saved_position = ctx.get('saved_position')
         audiobook_id = ctx.get('audiobook_id')
@@ -335,6 +344,9 @@ class PlaybackController:
 
     def _on_url_stream_error(self):
         """Called in the main thread when the async URL stream fails to connect. Retries with a delay if attempts remaining."""
+        token = self._url_load_context.get('load_token')
+        if token != self._load_token:
+            return
         attempt = self._url_load_context.get('connect_attempt', 1)
         max_attempts = self.max_connect_attempts
         file_info = self._url_load_context.get('file_info')
@@ -348,7 +360,11 @@ class PlaybackController:
             
             def do_retry():
                 # Only execute if the context has not been replaced or cleared in the meantime
-                if self._url_loading and self._url_load_context.get('file_info') is file_info:
+                if (
+                    self._url_loading
+                    and self._url_load_context.get('load_token') == self._load_token
+                    and self._url_load_context.get('file_info') is file_info
+                ):
                     self.player.load_url_async(
                         abs_file_path,
                         on_ready=self._on_url_stream_ready,
@@ -388,10 +404,9 @@ class PlaybackController:
         else:
             abs_file_path = file_info['path']
 
+        self._load_token += 1
         if is_url:
-            # Async path for URL tracks
-            if getattr(self, 'on_load_start', None):
-                self.on_load_start(abs_file_path)
+            # Async path for URL tracks: set loading guard BEFORE on_load_start
             self._url_loading = True
             self._url_load_context = {
                 'file_info': file_info,
@@ -400,13 +415,20 @@ class PlaybackController:
                 'start_playing': start_playing or was_playing,
                 'restore_paused': False,
                 'connect_attempt': 1,     # explicit reset for clean retry state
+                'load_token': self._load_token,
             }
+            if getattr(self, 'on_load_start', None):
+                self.on_load_start(abs_file_path)
             self.player.load_url_async(
                 abs_file_path,
                 on_ready=self._on_url_stream_ready,
                 on_error=self._on_url_stream_error,
             )
             return True  # return immediately; stream loads in background
+
+        # Synchronous path for local files: clear any prior network loading state
+        self._url_loading = False
+        self._url_load_context = {}
 
         # Synchronous path for local files
         if self.player.load(abs_file_path):

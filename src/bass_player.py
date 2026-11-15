@@ -245,6 +245,8 @@ class BassPlayer:
 
         # Async URL loading state
         self._stream_load_thread: 'StreamLoadThread | None' = None
+        self._orphaned_threads: list = []
+        self._load_generation: int = 0
         self._pending_url: str = ''
         self._on_url_ready_cb = None
         self._on_url_error_cb = None
@@ -329,6 +331,7 @@ class BassPlayer:
             # Callers that call load() directly with a URL will get False here.
             return False
         else:
+            self._invalidate_pending_url_load()
             # Try to load file directly
             path_bytes = filepath.encode('utf-16le') + b'\x00\x00'
             flags0 = BASS_STREAM_DECODE | BASS_UNICODE | BASS_SAMPLE_FLOAT
@@ -425,18 +428,32 @@ class BassPlayer:
             return True
         return False
 
+    def _cleanup_orphaned_thread(self, thread):
+        """Remove a cancelled StreamLoadThread once it has finished running."""
+        if thread in self._orphaned_threads:
+            self._orphaned_threads.remove(thread)
+
+    def _invalidate_pending_url_load(self):
+        """Invalidate any in-flight async URL load and keep its QThread alive until finished."""
+        self._load_generation += 1
+        old_thread = self._stream_load_thread
+        if old_thread is not None:
+            self._stream_load_thread = None
+            if old_thread.isRunning():
+                self._orphaned_threads.append(old_thread)
+                old_thread.finished.connect(
+                    lambda t=old_thread: self._cleanup_orphaned_thread(t)
+                )
+
     def load_url_async(self, url: str, on_ready, on_error):
         """Start loading a network URL stream in a background thread.
 
         on_ready() is called (in the main thread via signal) when the stream is connected.
         on_error() is called if the connection fails.
         """
-        # Cancel any existing load thread
-        if self._stream_load_thread is not None and self._stream_load_thread.isRunning():
-            self._stream_load_thread.stream_ready.disconnect()
-            self._stream_load_thread.stream_error.disconnect()
-            self._stream_load_thread.quit()
-            self._stream_load_thread.wait(500)
+        # Invalidate any existing load thread safely without blocking/destroying a running QThread
+        self._invalidate_pending_url_load()
+        generation = self._load_generation
 
         # Release any existing channel
         if self.chan != 0:
@@ -455,13 +472,19 @@ class BassPlayer:
         self.is_streaming = True
 
         flags0 = BASS_STREAM_DECODE | BASS_SAMPLE_FLOAT
-        self._stream_load_thread = StreamLoadThread(url, flags0)
-        self._stream_load_thread.stream_ready.connect(self._finish_url_load)
-        self._stream_load_thread.stream_error.connect(self._on_url_load_failed)
-        self._stream_load_thread.start()
+        thread = StreamLoadThread(url, flags0)
+        thread.stream_ready.connect(lambda chan0, g=generation: self._finish_url_load(chan0, g))
+        thread.stream_error.connect(lambda u, g=generation: self._on_url_load_failed(u, g))
+        self._stream_load_thread = thread
+        thread.start()
 
-    def _finish_url_load(self, chan0: int):
+    def _finish_url_load(self, chan0: int, generation: int = None):
         """Called in the main thread when background URL connection succeeds."""
+        if generation is not None and generation != self._load_generation:
+            if chan0:
+                bass.BASS_StreamFree(chan0)
+            return
+
         self.chan0 = chan0
 
         if self.has_fx:
@@ -490,8 +513,10 @@ class BassPlayer:
             if self._on_url_error_cb:
                 self._on_url_error_cb()
 
-    def _on_url_load_failed(self, url: str):
+    def _on_url_load_failed(self, url: str, generation: int = None):
         """Called in the main thread when background URL connection fails."""
+        if generation is not None and generation != self._load_generation:
+            return
         self.is_streaming = False
         if self._on_url_error_cb:
             self._on_url_error_cb()
@@ -846,6 +871,7 @@ class BassPlayer:
 
     def free(self):
         """Free BASS resources"""
+        self._load_generation += 1
         if hasattr(self, '_stream_load_thread') and self._stream_load_thread:
             try:
                 if self._stream_load_thread.isRunning():
@@ -854,6 +880,15 @@ class BassPlayer:
             except Exception:
                 pass
             self._stream_load_thread = None
+
+        if hasattr(self, '_orphaned_threads'):
+            for t in list(self._orphaned_threads):
+                try:
+                    if t.isRunning():
+                        t.wait(200)
+                except Exception:
+                    pass
+            self._orphaned_threads.clear()
 
         if self.chan != 0:
             bass.BASS_StreamFree(self.chan)

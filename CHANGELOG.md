@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [1.8.28]
 - **Scanner / Playlists**: Improved chapter names for online M3U playlists by decoding URL-encoded filenames, falling back from numeric-only `#EXTINF` placeholders to decoded filenames, and extracting track titles from embedded audio tags.
 - **UI / Player**: Added an animated loading progress bar at the bottom of the Play button while connecting to an online playlist track.
+- **Stability / Playlists**: Fixed crashes and race conditions when rapidly switching chapters or switching between online playlists and local audiobooks while a track is connecting.
 
 ## [1.8.27]
 - **UI / Player**: Fixed settings popups for player buttons (Pitch, Noise Suppression, Sleep Timer, etc.) going off the screen edges when the window is maximized.

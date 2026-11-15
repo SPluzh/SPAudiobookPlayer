@@ -2162,7 +2162,8 @@ class AudiobookPlayerWindow(QMainWindow):
                 # Playback will start in _on_url_load_complete() once the stream is ready.
                 self.library_widget.load_audiobooks(use_cache=False)
             else:
-                # Local file: start playback immediately as before
+                # Local file: ensure any prior network loading indicator is cleared and start playback
+                self.player_widget.set_stream_loading(False)
                 self.toggle_play()
                 self.library_widget.load_audiobooks(use_cache=False)
 
@@ -2417,6 +2418,8 @@ class AudiobookPlayerWindow(QMainWindow):
         """Handle manual file selection from the track list, initiating playback for the chosen segment"""
         self.last_pause_time = None
         self.playback_controller.play_file_at_index(index)
+        if not self.playback_controller._url_loading:
+            self.player_widget.set_stream_loading(False)
         self.player_widget.highlight_current_file(index)
         self._load_subtitles_for_current_file()
         self.save_last_session()
@@ -2517,8 +2520,6 @@ class AudiobookPlayerWindow(QMainWindow):
         self.player_widget.set_stream_loading(True)
         msg = tr("player.connecting", "Connecting...")
         self.statusBar().showMessage(msg)
-        # Force a repaint so the user sees the connecting message before BASS connects synchronously
-        QApplication.processEvents()
 
     def on_stream_load_error(self, url: str):
         """Handle network stream load failure by showing network error message"""
