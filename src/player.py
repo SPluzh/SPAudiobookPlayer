@@ -862,6 +862,7 @@ class PlayerWidget(QWidget):
         # Primary player container
         player_frame = QFrame()
         player_layout = QVBoxLayout(player_frame)
+        player_layout.setContentsMargins(9, 2, 9, 9)
         
         # The instruction implies that self.volume_slider should be a ClickableSlider and defined here.
         # The original code defines it later as a QSlider.

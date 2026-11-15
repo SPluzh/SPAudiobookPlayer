@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.29]
+- **UI / Player**: Reduced top spacing above the player toggle/effect buttons (Timer, ID3, Subtitles, etc.) and adjusted minimal mode (`P`) window height accordingly.
+- **UI / Minimal Player (`P`)**: Fixed the main window's Maximize button staying disabled after returning from minimal mode.
+
 ## [1.8.28]
 - **Scanner / Playlists**: Improved chapter names for online M3U playlists by decoding URL-encoded filenames, falling back from numeric-only `#EXTINF` placeholders to decoded filenames, and extracting track titles from embedded audio tags.
 - **UI / Player**: Added an animated loading progress bar at the bottom of the Play button while connecting to an online playlist track.

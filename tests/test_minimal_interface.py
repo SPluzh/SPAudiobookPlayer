@@ -58,6 +58,12 @@ def test_toggle_minimal_interface_exits_maximized(qapp):
     assert win.maximumWidth() == 16777215
     assert win.maximumHeight() == 16777215
     assert win.isMaximized()
+    import sys
+    if sys.platform == "win32":
+        import ctypes
+        GWL_STYLE = -16
+        WS_MAXIMIZEBOX = 0x00010000
+        assert bool(ctypes.windll.user32.GetWindowLongW(int(win.winId()), GWL_STYLE) & WS_MAXIMIZEBOX)
     win.close()
 
 

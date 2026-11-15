@@ -791,7 +791,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
     def get_minimal_height(self) -> int:
         """Calculate the minimum window height for minimal interface mode based on statusbar and subtitle visibility"""
-        base_h = self.minimal_height if self.show_statusbar else 250
+        base_h = self.minimal_height if self.show_statusbar else 243
         if self.show_subtitles:
             return base_h * 2
         return base_h
@@ -841,14 +841,15 @@ class AudiobookPlayerWindow(QMainWindow):
             # Save current minimal geometry/position before restoring normal UI
             self.minimal_geometry = self.saveGeometry().toHex().data().decode()
 
-            # Re-enable maximize button and restore normal size constraints
+            # Restore normal size constraints BEFORE re-enabling maximize flag & showing,
+            # otherwise Qt/Windows sees min == max during show() and keeps WS_MAXIMIZEBOX disabled
+            self.setMinimumSize(self.normal_min_width, self.normal_min_height)
+            self.setMaximumSize(16777215, 16777215)
+
             was_visible = self.isVisible()
             self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
             if was_visible:
                 self.show()
-
-            self.setMinimumSize(self.normal_min_width, self.normal_min_height)
-            self.setMaximumSize(16777215, 16777215)
 
             # Show widgets
             if hasattr(self, "library_widget"):
@@ -1129,9 +1130,9 @@ class AudiobookPlayerWindow(QMainWindow):
             "Display", "normal_min_height", fallback=450
         )
         self.minimal_width = config.getint("Display", "minimal_width", fallback=545)
-        self.minimal_height = config.getint("Display", "minimal_height", fallback=275)
-        if self.minimal_height < 275:
-            self.minimal_height = 275
+        self.minimal_height = config.getint("Display", "minimal_height", fallback=268)
+        if self.minimal_height == 275 or self.minimal_height < 268:
+            self.minimal_height = 268
         self.current_theme = config.get("Display", "theme", fallback="dark")
         self.accent_color = config.get("Appearance", "accent_color", fallback="")
         self.window_color = config.get("Appearance", "window_color", fallback="")
@@ -1450,7 +1451,7 @@ class AudiobookPlayerWindow(QMainWindow):
             "normal_min_width": "700",
             "normal_min_height": "450",
             "minimal_width": "545",
-            "minimal_height": "275",
+            "minimal_height": "268",
             "language": "en",
             "show_statusbar": "False",
         }
