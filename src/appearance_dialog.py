@@ -412,7 +412,11 @@ class AppearanceSettingsWidget(QWidget):
 
         self.original_player_buttons_visible = player_buttons_visible
         self.default_player_buttons_visible = default_player_buttons_visible
-        self.current_player_buttons_visible = player_buttons_visible or default_player_buttons_visible
+        self.current_player_buttons_visible = (
+            default_player_buttons_visible
+            if player_buttons_visible is None
+            else player_buttons_visible
+        )
         
 
         

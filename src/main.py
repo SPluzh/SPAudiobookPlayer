@@ -790,11 +790,18 @@ class AudiobookPlayerWindow(QMainWindow):
         self.save_settings()
 
     def get_minimal_height(self) -> int:
-        """Calculate the minimum window height for minimal interface mode based on statusbar and subtitle visibility"""
+        """Calculate the minimum window height for minimal interface mode based on statusbar, subtitle, and buttons visibility"""
         base_h = self.minimal_height if self.show_statusbar else 243
+        visible_str = getattr(self, "player_buttons_visible", DEFAULT_PLAYER_BUTTONS_VISIBLE)
+        has_visible_buttons = any(
+            k.strip() in PLAYER_BUTTON_WIDTHS
+            for k in visible_str.split(",")
+            if k.strip() and k.strip() != "separator"
+        )
+        btn_reduction = 0 if has_visible_buttons else 36
         if self.show_subtitles:
-            return base_h * 2
-        return base_h
+            return base_h * 2 - btn_reduction
+        return base_h - btn_reduction
 
     def toggle_minimal_interface(self, enabled: bool):
         """Toggle visibility of library and playlist for a minimized interface, resizing window accordingly"""
@@ -2815,13 +2822,12 @@ class AudiobookPlayerWindow(QMainWindow):
     def calculate_player_min_width(self, visible_keys: set) -> tuple:
         """Calculate minimum width for player widget and main window based on visible buttons"""
         base_player_min_w = 535
-        base_normal_min_w = 700
         total_reduction = 0
         for key, width in PLAYER_BUTTON_WIDTHS.items():
             if key not in visible_keys:
                 total_reduction += (width + PLAYER_BUTTON_SPACING)
-        player_min_w = max(280, base_player_min_w - total_reduction)
-        normal_min_w = max(450, base_normal_min_w - total_reduction)
+        player_min_w = max(435, base_player_min_w - total_reduction)
+        normal_min_w = player_min_w + 10
         return player_min_w, normal_min_w
 
     def apply_player_buttons_settings(self, order_str: str, visible_str: str):

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.30]
+- **UI / Settings**: Fixed player control button visibility checkboxes resetting to all checked when reopening settings after hiding all buttons.
+- **UI / Player**: Adjusted minimum window and player width when hiding player buttons, and reduced minimal mode (`P`) height when all buttons are hidden.
+
 ## [1.8.29]
 - **UI / Player**: Reduced top spacing above the player toggle/effect buttons (Timer, ID3, Subtitles, etc.) and adjusted minimal mode (`P`) window height accordingly.
 - **UI / Minimal Player (`P`)**: Fixed the main window's Maximize button staying disabled after returning from minimal mode.

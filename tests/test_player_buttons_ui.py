@@ -130,33 +130,33 @@ def test_calculate_player_min_width(qapp):
     window = DummyWindow()
     all_keys = set(PLAYER_BUTTON_WIDTHS.keys())
 
-    # 1. All buttons visible -> base sizes (535, 700)
+    # 1. All buttons visible -> base sizes (535, 545)
     p_w, n_w = window.calculate_player_min_width(all_keys)
     assert p_w == 535
-    assert n_w == 700
+    assert n_w == 545
 
     # 2. Disable id3 (40px + 5px spacing = 45px reduction)
     without_id3 = all_keys - {"id3"}
     p_w, n_w = window.calculate_player_min_width(without_id3)
     assert p_w == 535 - 45
-    assert n_w == 700 - 45
+    assert n_w == 545 - 45
 
     # 3. Disable bookmarks (60px + 5px spacing = 65px reduction)
     without_bm = all_keys - {"bookmarks"}
     p_w, n_w = window.calculate_player_min_width(without_bm)
     assert p_w == 535 - 65
-    assert n_w == 700 - 65
+    assert n_w == 545 - 65
 
-    # 4. Disable id3 and bookmarks (45 + 65 = 110px reduction)
+    # 4. Disable id3 and bookmarks (45 + 65 = 110px reduction -> clamped to 435 and 445)
     without_both = all_keys - {"id3", "bookmarks"}
     p_w, n_w = window.calculate_player_min_width(without_both)
-    assert p_w == 535 - 110
-    assert n_w == 700 - 110
+    assert p_w == 435
+    assert n_w == 445
 
-    # 5. Disable all buttons -> clamped to min floor 280 and 450
+    # 5. Disable all buttons -> clamped to min floor 435 and 445
     p_w, n_w = window.calculate_player_min_width(set())
-    assert p_w == 280
-    assert n_w == 450
+    assert p_w == 435
+    assert n_w == 445
 
 
 def test_apply_player_buttons_settings(qapp):
@@ -173,7 +173,7 @@ def test_apply_player_buttons_settings(qapp):
     # Apply all buttons visible
     window.apply_player_buttons_settings(DEFAULT_PLAYER_BUTTONS_ORDER, DEFAULT_PLAYER_BUTTONS_VISIBLE)
     assert window.minimal_width == 545
-    assert window.normal_min_width == 700
+    assert window.normal_min_width == 545
     assert window.player_widget.minimumWidth() == 535
     assert window.player_widget.action_buttons["id3"].isHidden() is False
 
@@ -181,7 +181,7 @@ def test_apply_player_buttons_settings(qapp):
     without_id3_visible = DEFAULT_PLAYER_BUTTONS_VISIBLE.replace("id3,", "")
     window.apply_player_buttons_settings(DEFAULT_PLAYER_BUTTONS_ORDER, without_id3_visible)
     assert window.minimal_width == 500
-    assert window.normal_min_width == 655
+    assert window.normal_min_width == 500
     assert window.player_widget.minimumWidth() == 490
     assert window.player_widget.action_buttons["id3"].isHidden() is True
 
@@ -238,6 +238,63 @@ def test_buttons_list_widget_styling_and_height(qapp):
     dialog.adjust_buttons_list_height()
     # Ensure height is positive and calculated
     assert dialog.buttons_list_widget.height() >= 150
+
+
+def test_appearance_dialog_all_player_buttons_hidden(qapp):
+    dialog = AppearanceDialog(
+        parent=None,
+        player_buttons_order=DEFAULT_PLAYER_BUTTONS_ORDER,
+        default_player_buttons_order=DEFAULT_PLAYER_BUTTONS_ORDER,
+        player_buttons_visible=DEFAULT_PLAYER_BUTTONS_VISIBLE,
+        default_player_buttons_visible=DEFAULT_PLAYER_BUTTONS_VISIBLE,
+    )
+
+    for i in range(dialog.buttons_list_widget.count()):
+        item = dialog.buttons_list_widget.item(i)
+        if item.data(Qt.ItemDataRole.UserRole) != "separator":
+            item.setCheckState(Qt.CheckState.Unchecked)
+
+    saved_settings = dialog.get_buttons_settings()
+    assert saved_settings["player_buttons_visible"] == ""
+
+    reopened_dialog = AppearanceDialog(
+        parent=None,
+        player_buttons_order=saved_settings["player_buttons_order"],
+        default_player_buttons_order=DEFAULT_PLAYER_BUTTONS_ORDER,
+        player_buttons_visible=saved_settings["player_buttons_visible"],
+        default_player_buttons_visible=DEFAULT_PLAYER_BUTTONS_VISIBLE,
+    )
+
+    assert reopened_dialog.current_player_buttons_visible == ""
+    for i in range(reopened_dialog.buttons_list_widget.count()):
+        item = reopened_dialog.buttons_list_widget.item(i)
+        if item.data(Qt.ItemDataRole.UserRole) != "separator":
+            assert item.checkState() == Qt.CheckState.Unchecked
+
+
+def test_get_minimal_height_with_hidden_buttons(qapp):
+    class DummyWindow:
+        get_minimal_height = AudiobookPlayerWindow.get_minimal_height
+        minimal_height = 268
+        show_statusbar = True
+        show_subtitles = False
+        player_buttons_visible = DEFAULT_PLAYER_BUTTONS_VISIBLE
+
+    win = DummyWindow()
+    assert win.get_minimal_height() == 268
+
+    win.player_buttons_visible = ""
+    assert win.get_minimal_height() == 268 - 36
+
+    win.show_statusbar = False
+    assert win.get_minimal_height() == 243 - 36
+
+    win.show_subtitles = True
+    assert win.get_minimal_height() == 243 * 2 - 36
+
+    win.player_buttons_visible = "id3"
+    assert win.get_minimal_height() == 243 * 2
+
 
 
 
