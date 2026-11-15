@@ -22,6 +22,9 @@ class VisualizerButton(QPushButton):
         self.decay = [0.0] * self.bar_count
         self.decay_speed = 0.2
         self.visualizer_enabled = True
+        self._loading = False
+        self._loading_phase = 0.0
+        self._loading_color = QColor("#018574")
         
         # Start animation
         self.timer.start(1000 // self.fps)
@@ -29,12 +32,33 @@ class VisualizerButton(QPushButton):
     def set_player(self, player):
         self.player = player
 
+    def set_loading(self, loading: bool):
+        """Show or hide indeterminate loading progress bar at the bottom of the button."""
+        loading = bool(loading)
+        if self._loading == loading:
+            return
+        self._loading = loading
+        self._loading_phase = 0.0
+        if loading:
+            try:
+                from styles import StyleManager
+                _, accent = StyleManager.get_theme_property("delegate_accent")
+                if accent and accent.isValid():
+                    self._loading_color = QColor(accent)
+            except Exception:
+                pass
+        self.update()
+
     def stop(self):
         """Stop animation timer"""
         if hasattr(self, "timer") and self.timer:
             self.timer.stop()
         
     def update_visualization(self):
+        if self._loading and self.isVisible():
+            self._loading_phase = (self._loading_phase + 0.03) % 1.0
+            self.update()
+
         if not getattr(self, 'visualizer_enabled', True):
             if any(x > 0.01 for x in self.decay):
                 self.decay = [0.0] * self.bar_count
@@ -105,28 +129,61 @@ class VisualizerButton(QPushButton):
         # Since super() paints everything, we are painting ON TOP of everything (including text/icon).
         # We will re-paint the icon at the end to ensure it's visible.
         
-        if getattr(self, 'visualizer_enabled', True) and self.player and self.player.is_playing():
+        draw_vis = getattr(self, 'visualizer_enabled', True) and self.player and self.player.is_playing()
+        if draw_vis or self._loading:
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            
-            self.draw_spectrum(painter)
-            
-            # 3. Re-draw icon to be on top of spectrum
-            if not self.icon().isNull():
-                icon = self.icon()
-                rect = self.rect()
-                size = self.iconSize()
-                
-                # Center icon
-                x = (rect.width() - size.width()) // 2
-                y = (rect.height() - size.height()) // 2
-                
-                # Get correct state
-                mode = QIcon.Mode.Normal
-                if not self.isEnabled(): mode = QIcon.Mode.Disabled
-                elif self.isDown(): mode = QIcon.Mode.Selected
-                
-                icon.paint(painter, x, y, size.width(), size.height(), Qt.AlignmentFlag.AlignCenter, mode)
+            try:
+                if draw_vis:
+                    self.draw_spectrum(painter)
+
+                    # 3. Re-draw icon to be on top of spectrum
+                    if not self.icon().isNull():
+                        icon = self.icon()
+                        rect = self.rect()
+                        size = self.iconSize()
+
+                        # Center icon
+                        x = (rect.width() - size.width()) // 2
+                        y = (rect.height() - size.height()) // 2
+
+                        # Get correct state
+                        mode = QIcon.Mode.Normal
+                        if not self.isEnabled():
+                            mode = QIcon.Mode.Disabled
+                        elif self.isDown():
+                            mode = QIcon.Mode.Selected
+
+                        icon.paint(painter, x, y, size.width(), size.height(), Qt.AlignmentFlag.AlignCenter, mode)
+
+                if self._loading:
+                    self.draw_loading_bar(painter)
+            finally:
+                painter.end()
+
+    def draw_loading_bar(self, painter: QPainter):
+        """Draw an indeterminate progress bar along the bottom edge of the button."""
+        width = self.width()
+        height = self.height()
+        if width < 16 or height < 10:
+            return
+
+        bar_height = 3.0
+        margin_x = 4.0
+        track_w = width - margin_x * 2
+        track_y = height - bar_height - 2.0
+        radius = bar_height / 2.0
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(QColor(255, 255, 255, 40)))
+        painter.drawRoundedRect(QRectF(margin_x, track_y, track_w, bar_height), radius, radius)
+
+        indicator_w = max(12.0, track_w * 0.35)
+        pos_ratio = 0.5 - 0.5 * math.cos(self._loading_phase * 2.0 * math.pi)
+        indicator_x = margin_x + pos_ratio * (track_w - indicator_w)
+
+        painter.setBrush(QBrush(self._loading_color))
+        painter.drawRoundedRect(QRectF(indicator_x, track_y, indicator_w, bar_height), radius, radius)
                 
     def draw_spectrum(self, painter):
         # Get FFT data

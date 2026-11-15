@@ -123,3 +123,40 @@ def test_network_connection_retries(tmp_path):
     assert controller._url_loading is False
     assert len(load_errors) == 1
 
+def test_play_button_loading_bar():
+    """VisualizerButton displays and animates the bottom loading bar while connecting"""
+    from PyQt6.QtWidgets import QApplication
+    from visualizer import VisualizerButton
+
+    app = QApplication.instance() or QApplication([])
+    btn = VisualizerButton()
+    btn.resize(80, 44)
+    btn.show()
+    try:
+        assert btn._loading is False
+
+        btn.set_loading(True)
+        assert btn._loading is True
+        initial_phase = btn._loading_phase
+
+        btn.update_visualization()
+        assert btn._loading_phase > initial_phase
+
+        pixmap = btn.grab()
+        assert not pixmap.isNull()
+
+        # Also test painting while player is already playing AND loading bar is active
+        mock_player = MagicMock()
+        mock_player.is_playing.return_value = True
+        mock_player.get_spectrum.return_value = [0.5] * 100
+        btn.set_player(mock_player)
+        pixmap_both = btn.grab()
+        assert not pixmap_both.isNull()
+
+        btn.set_loading(False)
+        assert btn._loading is False
+        assert btn._loading_phase == 0.0
+    finally:
+        btn.stop()
+        btn.close()
+

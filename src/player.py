@@ -1472,6 +1472,11 @@ class PlayerWidget(QWidget):
     def set_playing(self, is_playing: bool):
         self.play_btn.setIcon(self.pause_icon if is_playing else self.play_icon)
         self.play_btn.setToolTip(tr("player.pause") if is_playing else tr("player.play"))
+
+    def set_stream_loading(self, loading: bool):
+        """Show or hide the connecting/loading progress bar on the play button."""
+        if hasattr(self, "play_btn") and hasattr(self.play_btn, "set_loading"):
+            self.play_btn.set_loading(loading)
     
     def update_file_progress(self, position: float, duration: float, speed: float = 1.0):
         self.current_file_duration = duration

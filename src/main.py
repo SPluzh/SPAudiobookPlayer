@@ -2168,6 +2168,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
     def _on_url_load_complete(self):
         """Called in the main thread once an async URL stream has connected and is ready."""
+        self.player_widget.set_stream_loading(False)
         ctx = self.playback_controller._url_load_context
         restore_paused = ctx.get('restore_paused', False)
 
@@ -2513,6 +2514,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
     def on_stream_load_start(self, url: str):
         """Handle network stream load start by showing connecting message"""
+        self.player_widget.set_stream_loading(True)
         msg = tr("player.connecting", "Connecting...")
         self.statusBar().showMessage(msg)
         # Force a repaint so the user sees the connecting message before BASS connects synchronously
@@ -2520,6 +2522,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
     def on_stream_load_error(self, url: str):
         """Handle network stream load failure by showing network error message"""
+        self.player_widget.set_stream_loading(False)
         self.statusBar().showMessage(tr("player.network_error", "Network error"), 5000)
 
     def update_ui(self):
