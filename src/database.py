@@ -2134,11 +2134,36 @@ class DatabaseManager:
         finally:
             conn.close()
 
-    def get_heatmap_data(self, days: int = 365) -> Dict[str, float]:
-        """Get daily listening data for heatmap visualization (last N days)
+    def get_available_listening_years(self) -> List[int]:
+        """Get list of years with listening data, sorted descending, always including current year."""
+        from datetime import datetime
+        current_year = datetime.now().year
+        years = {current_year}
+
+        conn = sqlite3.connect(self.db_file)
+        try:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT DISTINCT CAST(strftime('%Y', listen_date) AS INTEGER) as year
+                FROM daily_listening_stats
+                WHERE listen_date IS NOT NULL
+            """)
+            for row in cursor.fetchall():
+                if row[0] is not None:
+                    years.add(int(row[0]))
+        except sqlite3.Error as e:
+            print(f"Database error in get_available_listening_years: {e}")
+        finally:
+            conn.close()
+
+        return sorted(years, reverse=True)
+
+    def get_heatmap_data(self, days: int = 365, year: Optional[int] = None) -> Dict[str, float]:
+        """Get daily listening data for heatmap visualization (last N days or a specific year)
         
         Args:
-            days: Number of days to retrieve (default 365)
+            days: Number of days to retrieve when year is None (default 365)
+            year: Specific calendar year to retrieve (optional)
             
         Returns:
             Dictionary mapping date strings (YYYY-MM-DD) to total seconds listened
@@ -2151,8 +2176,16 @@ class DatabaseManager:
             cursor = conn.cursor()
             
             # Calculate date range
-            end_date = datetime.now().date()
-            start_date = end_date - timedelta(days=days - 1)
+            today = datetime.now().date()
+            if year is not None:
+                start_date = datetime(year, 1, 1).date()
+                end_date = min(datetime(year, 12, 31).date(), today)
+            else:
+                end_date = today
+                start_date = end_date - timedelta(days=days - 1)
+            
+            if start_date > end_date:
+                return {}
             
             # Query aggregated daily stats (sum across all audiobooks)
             query = """

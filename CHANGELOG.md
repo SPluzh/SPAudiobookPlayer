@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.32]
+- **UI / Statistics**: Added year selector buttons next to the listening activity heatmap to switch between the current rolling year and previous calendar years.
+
 ## [1.8.31]
 - **UI / Library**: Added two-stage responsive hiding for filter toolbar buttons when narrowing the window (first hiding Mass Select through Tag Filter, then Folder toggle and Sort controls) to prevent icon overlap.
 

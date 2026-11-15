@@ -9,7 +9,8 @@ from typing import Dict, Optional, Tuple
 from pathlib import Path
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
-    QWidget, QGridLayout, QFrame, QScrollArea, QApplication
+    QWidget, QGridLayout, QFrame, QScrollArea, QApplication,
+    QPushButton, QButtonGroup
 )
 from PyQt6.QtCore import Qt, QRect, QPoint, QSize, QRectF, QTimer
 from PyQt6.QtGui import QPainter, QColor, QFont, QPen, QBrush, QPixmap, QIcon, QPainterPath
@@ -172,17 +173,19 @@ class HeatmapToolTip(QFrame):
 class HeatmapWidget(QWidget):
     """GitHub-style heatmap widget showing daily listening activity"""
     
-    def __init__(self, heatmap_data: Dict[str, float], db_manager=None, parent=None):
+    def __init__(self, heatmap_data: Dict[str, float], db_manager=None, parent=None, year: Optional[int] = None):
         """Initialize heatmap widget
         
         Args:
             heatmap_data: Dictionary mapping date strings to seconds listened
             db_manager: DatabaseManager instance
             parent: Parent widget
+            year: Selected year (None or current year uses rolling 52 weeks)
         """
         super().__init__(parent)
         self.heatmap_data = heatmap_data
         self.db = db_manager
+        self.selected_year = year
         self.db_cache = {}
         self.cell_size = 12
         self.cell_spacing = 2
@@ -193,12 +196,11 @@ class HeatmapWidget(QWidget):
         # Calculate max value for color intensity
         self.max_seconds = max(heatmap_data.values()) if heatmap_data else 0
         
-        # Prepare grid data (7 rows x 53 weeks)
+        # Prepare grid data (7 rows x 52-53 weeks)
         self.grid_data = self._prepare_grid_data()
         
-        # Calculate widget size
-        weeks = len(self.grid_data[0]) if self.grid_data else 52
-        width = self.margin_left + weeks * (self.cell_size + self.cell_spacing) + 40
+        # Calculate widget size (reserve 53 weeks so switching years doesn't shift layout)
+        width = self.margin_left + 53 * (self.cell_size + self.cell_spacing) + 20
         height = self.margin_top + 7 * (self.cell_size + self.cell_spacing) + self.margin_bottom + 20
         
         self.setMinimumSize(width, height)
@@ -215,45 +217,72 @@ class HeatmapWidget(QWidget):
         self.pending_tooltip_data = None
         
         # Pre-cache all daily stats for the displayed range at once to avoid synchronous DB queries on hover
-        if self.grid_data and self.grid_data[0] and self.db:
-            try:
-                # Find start date from grid_data
-                first_cell = None
-                for col in range(len(self.grid_data[0])):
-                    for row in range(7):
-                        if self.grid_data[row][col]:
-                            first_cell = self.grid_data[row][col][0]
-                            break
-                    if first_cell:
-                        break
-                        
-                today_str = datetime.now().date().strftime('%Y-%m-%d')
-                if first_cell:
-                    all_stats = self.db.get_daily_stats(start_date=first_cell, end_date=today_str)
-                    for stat in all_stats:
-                        d_str = stat.get('date')
-                        if d_str not in self.db_cache:
-                            self.db_cache[d_str] = []
-                        self.db_cache[d_str].append(stat)
-                    
-                    # Sort each date's list of books by total_seconds descending
-                    for d_str in self.db_cache:
-                        self.db_cache[d_str].sort(key=lambda x: x.get('total_seconds', 0.0), reverse=True)
-            except Exception as e:
-                print(f"Error pre-caching heatmap stats: {e}")
+        self._precache_daily_stats()
+
+    def set_data(self, heatmap_data: Dict[str, float], year: Optional[int] = None):
+        """Update heatmap data and selected year, then repaint"""
+        self.heatmap_data = heatmap_data
+        self.selected_year = year
+        self.max_seconds = max(heatmap_data.values()) if heatmap_data else 0
+        self.hovered_cell = None
+        self.pending_tooltip_data = None
+        self.tooltip_timer.stop()
+        if hasattr(self, 'custom_tooltip') and self.custom_tooltip:
+            self.custom_tooltip.hide()
+
+        self.grid_data = self._prepare_grid_data()
+        self._precache_daily_stats()
+        self.update()
+
+    def _precache_daily_stats(self):
+        """Pre-cache daily book breakdown for all dates in grid_data"""
+        self.db_cache = {}
+        if not (self.grid_data and self.grid_data[0] and self.db):
+            return
+        try:
+            first_cell = None
+            last_cell = None
+            for col in range(len(self.grid_data[0])):
+                for row in range(7):
+                    cell = self.grid_data[row][col]
+                    if cell and cell[1] >= 0:
+                        if first_cell is None:
+                            first_cell = cell[0]
+                        last_cell = cell[0]
+
+            today_str = datetime.now().date().strftime('%Y-%m-%d')
+            if first_cell and last_cell:
+                end_date = min(last_cell, today_str)
+                all_stats = self.db.get_daily_stats(start_date=first_cell, end_date=end_date)
+                for stat in all_stats:
+                    d_str = stat.get('date')
+                    if d_str not in self.db_cache:
+                        self.db_cache[d_str] = []
+                    self.db_cache[d_str].append(stat)
+
+                for d_str in self.db_cache:
+                    self.db_cache[d_str].sort(key=lambda x: x.get('total_seconds', 0.0), reverse=True)
+        except Exception as e:
+            print(f"Error pre-caching heatmap stats: {e}")
         
     def _prepare_grid_data(self) -> list:
-        """Prepare 2D grid data for rendering (7 rows x 53 weeks).
-        Always ends on the current week's Sunday to provide a consistent view.
-        """
-        # End on the Sunday of the current week
+        """Prepare 2D grid data for rendering (7 rows x 52-53 weeks)."""
         today = datetime.now().date()
-        days_to_sunday = 6 - today.weekday()
-        grid_end = today + timedelta(days=days_to_sunday)
-        
-        # Show exactly 52 weeks (364 days) to avoid month duplication at edges
-        num_weeks = 52
-        grid_start = grid_end - timedelta(weeks=num_weeks) + timedelta(days=1)
+        is_rolling = self.selected_year is None or self.selected_year == today.year
+
+        if is_rolling:
+            # End on the Sunday of the current week, show 52 weeks
+            days_to_sunday = 6 - today.weekday()
+            grid_end = today + timedelta(days=days_to_sunday)
+            num_weeks = 52
+            grid_start = grid_end - timedelta(weeks=num_weeks) + timedelta(days=1)
+        else:
+            # Specific calendar year: Monday of Jan 1's week to Sunday of Dec 31's week
+            jan_1 = datetime(self.selected_year, 1, 1).date()
+            dec_31 = datetime(self.selected_year, 12, 31).date()
+            grid_start = jan_1 - timedelta(days=jan_1.weekday())
+            grid_end = dec_31 + timedelta(days=(6 - dec_31.weekday()))
+            num_weeks = ((grid_end - grid_start).days + 1) // 7
         
         # Initialize grid
         grid = [[None] * num_weeks for _ in range(7)]
@@ -263,12 +292,15 @@ class HeatmapWidget(QWidget):
         for week in range(num_weeks):
             for day in range(7):
                 date_str = current_date.strftime('%Y-%m-%d')
+                in_range = current_date <= today if is_rolling else (
+                    current_date.year == self.selected_year and current_date <= today
+                )
                 
-                if current_date <= today:
+                if in_range:
                     seconds = self.heatmap_data.get(date_str, 0.0)
                     grid[day][week] = (date_str, seconds)
                 else:
-                    # Future dates in the current week (remain empty)
+                    # Future dates or padding dates outside selected year (remain empty)
                     grid[day][week] = (date_str, -1.0)
                     
                 current_date += timedelta(days=1)
@@ -396,13 +428,15 @@ class HeatmapWidget(QWidget):
         }
         
         num_cols = len(self.grid_data[0])
+        today = datetime.now().date()
+        is_rolling = self.selected_year is None or self.selected_year == today.year
         for col in range(num_cols):
-            # Check any day of the week to see if a new month starts here
+            # Check any valid day of the week to see if a new month starts here
             month_found = None
             year_found = None
             for row in range(7):
                 cell_data = self.grid_data[row][col]
-                if cell_data:
+                if cell_data and cell_data[1] >= 0:
                     date_obj = datetime.strptime(cell_data[0], '%Y-%m-%d')
                     if date_obj.month != current_month:
                         month_found = date_obj.month
@@ -411,9 +445,8 @@ class HeatmapWidget(QWidget):
             
             if month_found is not None:
                 current_month = month_found
-                # Skip drawing the current month of last year on the far left to avoid duplication
-                today = datetime.now().date()
-                if col == 0 and month_found == today.month:
+                # Skip drawing the current month of last year on the far left in rolling mode
+                if is_rolling and col == 0 and month_found == today.month:
                     continue
                 # Add year to the label (e.g., "Янв 24")
                 label = f"{month_names.get(current_month, '')} {str(year_found)[2:]}"
@@ -463,7 +496,7 @@ class HeatmapWidget(QWidget):
         num_weeks = len(self.grid_data[0]) if self.grid_data else 52
         if 0 <= row < 7 and 0 <= col < num_weeks:
             cell_data = self.grid_data[row][col]
-            if cell_data:
+            if cell_data and cell_data[1] >= 0:
                 date_str, seconds = cell_data
                 if self.hovered_cell != (row, col):
                     self.hovered_cell = (row, col)
@@ -697,6 +730,8 @@ class StatisticsDialog(QDialog):
         self.setMinimumSize(900, 600)
         
         # Load data (52 weeks = 364 days)
+        self.available_years = self.db.get_available_listening_years()
+        self.selected_year = datetime.now().year
         self.heatmap_data = self.db.get_heatmap_data(364)
         self.book_stats = self.db.get_book_stats_by_month()
         self.statistics = self._calculate_statistics()
@@ -809,9 +844,47 @@ class StatisticsDialog(QDialog):
         separator.setFrameShadow(QFrame.Shadow.Sunken)
         layout.addWidget(separator)
         
-        # Heatmap
-        heatmap_widget = HeatmapWidget(self.heatmap_data, self.db, self)
-        layout.addWidget(heatmap_widget)
+        # Heatmap + Year selector buttons
+        heatmap_row_layout = QHBoxLayout()
+        heatmap_row_layout.setContentsMargins(0, 0, 0, 0)
+        heatmap_row_layout.setSpacing(10)
+
+        self.heatmap_widget = HeatmapWidget(self.heatmap_data, self.db, self, year=self.selected_year)
+        heatmap_row_layout.addWidget(self.heatmap_widget, 1)
+
+        year_scroll = QScrollArea(self)
+        year_scroll.setObjectName("statYearScroll")
+        year_scroll.setWidgetResizable(True)
+        year_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        year_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        year_scroll.setFixedWidth(76)
+        year_scroll.setFixedHeight(self.heatmap_widget.maximumHeight())
+
+        year_container = QWidget(year_scroll)
+        year_layout = QVBoxLayout(year_container)
+        year_layout.setContentsMargins(0, 10, 0, 0)
+        year_layout.setSpacing(4)
+
+        self.year_button_group = QButtonGroup(self)
+        self.year_button_group.setExclusive(True)
+        self.year_buttons = {}
+
+        for year in self.available_years:
+            btn = QPushButton(str(year), year_container)
+            btn.setObjectName("statYearBtn")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setChecked(year == self.selected_year)
+            btn.clicked.connect(lambda checked, y=year: self._on_year_selected(y))
+            self.year_button_group.addButton(btn)
+            self.year_buttons[year] = btn
+            year_layout.addWidget(btn)
+
+        year_layout.addStretch()
+        year_scroll.setWidget(year_container)
+        heatmap_row_layout.addWidget(year_scroll, 0, Qt.AlignmentFlag.AlignTop)
+
+        layout.addLayout(heatmap_row_layout)
         
         # Separator for history
         separator2 = QFrame()
@@ -823,7 +896,19 @@ class StatisticsDialog(QDialog):
         self._setup_history_list(layout)
         
         # Set minimum size for better scroll area visibility
-        self.setMinimumSize(850, 750)
+        self.setMinimumSize(920, 750)
+
+    def _on_year_selected(self, year: int):
+        """Handle year button selection to update the heatmap"""
+        if year == self.selected_year:
+            return
+        self.selected_year = year
+        current_year = datetime.now().year
+        if year == current_year:
+            heatmap_data = self.db.get_heatmap_data(364)
+        else:
+            heatmap_data = self.db.get_heatmap_data(year=year)
+        self.heatmap_widget.set_data(heatmap_data, year=year)
 
     def _setup_history_list(self, main_layout):
         """Setup the scrollable list of books by month"""
