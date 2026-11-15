@@ -9,6 +9,7 @@ import sys
 import hashlib
 import shutil
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse, unquote
 
 from database import init_database
 from lang_detector import detect as detect_language
@@ -808,9 +809,16 @@ class AudiobookScanner:
             is_url = file_path.startswith(('http://', 'https://'))
 
             if is_url:
+                parsed_path = urlparse(file_path).path
+                url_name = unquote(Path(parsed_path).name) if parsed_path else ''
+                extinf_title = unquote(current_title) if current_title else ''
+                if extinf_title and extinf_title.isdigit() and url_name:
+                    title = url_name
+                else:
+                    title = extinf_title or url_name or file_path
                 entries.append({
                     'path': file_path,
-                    'title': current_title or Path(file_path).name,
+                    'title': title,
                     'duration': current_duration if current_duration > 0 else 0.0,
                     'is_url': True
                 })
@@ -842,20 +850,44 @@ class AudiobookScanner:
 
         return entries
 
+    def _extract_url_title_tag(self, audio, ptype: str) -> str:
+        """Extract title tag from a mutagen audio object probed from a URL."""
+        try:
+            raw_title = None
+            if ptype == 'mp3':
+                if audio.tags:
+                    tit2 = audio.tags.get('TIT2')
+                    if tit2:
+                        raw_title = str(tit2)
+            elif ptype == 'mp4':
+                t_title = audio.get('\xa9nam')
+                if t_title:
+                    raw_title = str(t_title[0])
+            elif ptype in ('flac', 'ogg'):
+                t_title = audio.get('title')
+                if t_title:
+                    raw_title = str(t_title[0])
+
+            if raw_title:
+                return self._fix_encoding(raw_title).strip()
+        except Exception:
+            pass
+        return ''
+
     def _get_url_duration_fast(self, url: str) -> dict:
         """
-        Quickly estimate duration of URL file using a single HTTP GET request with Range.
-        Returns: {'duration': float, 'size': int, 'bitrate': int, 'codec': str}
+        Quickly estimate duration and basic tags of URL file using a single HTTP GET request with Range.
+        Returns: {'duration': float, 'size': int, 'bitrate': int, 'codec': str, 'title': str}
         """
         import urllib.request
         import io
-        from urllib.parse import urlparse
 
         res = {
             'duration': 0.0,
             'size': 0,
             'bitrate': 0,
-            'codec': 'Unknown'
+            'codec': 'Unknown',
+            'title': ''
         }
 
         try:
@@ -925,6 +957,7 @@ class AudiobookScanner:
                             elif est_duration > 0:
                                 # Subtract 4KB ID3 tag average
                                 res['duration'] = max(0.0, (total_size - 4096) / (audio.info.bitrate / 8))
+                        res['title'] = self._extract_url_title_tag(audio, ptype)
                         parsed_ok = True
                         break
 
@@ -937,6 +970,7 @@ class AudiobookScanner:
                             res['bitrate'] = int(audio.info.bitrate)
                         if audio.info.length > 0:
                             res['duration'] = audio.info.length
+                        res['title'] = self._extract_url_title_tag(audio, ptype)
                         parsed_ok = True
                         break
 
@@ -949,6 +983,7 @@ class AudiobookScanner:
                             res['bitrate'] = int(audio.info.bitrate)
                         if audio.info.length > 0:
                             res['duration'] = audio.info.length
+                        res['title'] = self._extract_url_title_tag(audio, ptype)
                         parsed_ok = True
                         break
 
@@ -961,6 +996,7 @@ class AudiobookScanner:
                             res['bitrate'] = int(audio.info.bitrate)
                         if audio.info.length > 0:
                             res['duration'] = audio.info.length
+                        res['title'] = self._extract_url_title_tag(audio, ptype)
                         parsed_ok = True
                         break
 
@@ -1126,6 +1162,8 @@ class AudiobookScanner:
                     entry['bitrate'] = info['bitrate']
                     entry['codec'] = info['codec'].upper()
                     entry['mode'] = 'CBR'
+                    if info.get('title'):
+                        entry['tag_title'] = info['title']
 
                     # Format size
                     size_bytes = info['size']
@@ -1149,7 +1187,7 @@ class AudiobookScanner:
                     bitrate_val = f"{info['bitrate'] // 1000}" if info['bitrate'] > 0 else "Unknown"
 
                     self._log_info(
-                        self.tr("scanner.probing_network_url", current=idx, total=total_urls, url=entry['path']),
+                        self.tr("scanner.probing_network_url", current=idx, total=total_urls, url=unquote(entry['path'])),
                         indent=3
                     )
                     self._log_info(
@@ -1242,7 +1280,7 @@ class AudiobookScanner:
                 idx,
                 entry['duration'],
                 0.0,
-                entry['title'],
+                entry.get('tag_title') or entry['title'],
                 '', '', '', '',
                 1 if entry['is_url'] else 0,
                 srt_path

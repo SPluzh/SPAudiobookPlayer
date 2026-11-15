@@ -251,3 +251,71 @@ def test_process_playlist_single_non_generic_with_subdirs(mock_scanner, temp_dir
     assert rows[0][1] == "specific_book"
     assert rows[0][2] == 1
     conn.close()
+
+def test_parse_m3u_url_encoded_filenames(mock_scanner, temp_dir):
+    """parse_m3u_file decodes percent-encoded URL filenames and strips query params"""
+    m3u = temp_dir / "encoded.m3u"
+    m3u.write_text(
+        "#EXTM3U\n"
+        "https://archive.org/download/004-4_202304/000%20%D0%9F%D1%80%D0%BE%D0%BB%D0%BE%D0%B3.mp3\n"
+        "https://example.com/004%20%D0%93%D0%BB%D0%B0%D0%B2%D0%B0%204.mp3?dl=1\n"
+        "https://example.com/stream/\n"
+        "#EXTINF:-1 tvg-logo=\"https://example.com/cover.jpg\",00001\n"
+        "https://archive.org/download/004-4_202304/001%20%D0%93%D0%BB%D0%B0%D0%B2%D0%B0%201.mp3\n",
+        encoding="utf-8"
+    )
+
+    entries = mock_scanner._parse_m3u_file(m3u)
+
+    assert len(entries) == 4
+    assert entries[0]['path'] == "https://archive.org/download/004-4_202304/000%20%D0%9F%D1%80%D0%BE%D0%BB%D0%BE%D0%B3.mp3"
+    assert entries[0]['title'] == "000 Пролог.mp3"
+    assert entries[1]['title'] == "004 Глава 4.mp3"
+    assert entries[2]['title'] == "stream"
+    assert entries[3]['title'] == "001 Глава 1.mp3"
+
+def test_save_playlist_url_uses_probed_tag_title(mock_scanner, temp_dir, monkeypatch):
+    """Saving a URL playlist stores decoded file_name and probed ID3 tag_title"""
+    book_dir = temp_dir / "Author - Book [Narrator]"
+    book_dir.mkdir()
+    m3u = book_dir / "playlist.m3u"
+    m3u.write_text(
+        "#EXTM3U\n"
+        "https://archive.org/download/book/000%20%D0%9F%D1%80%D0%BE%D0%BB%D0%BE%D0%B3.mp3\n",
+        encoding="utf-8"
+    )
+
+    monkeypatch.setattr(
+        mock_scanner,
+        "_get_url_duration_fast",
+        lambda url: {
+            'duration': 63.0,
+            'size': 761651,
+            'bitrate': 96000,
+            'codec': 'MP3',
+            'title': 'Пролог (ID3)'
+        }
+    )
+
+    conn = sqlite3.connect(":memory:")
+    _create_test_schema(conn)
+
+    mock_scanner._save_playlist_as_book(
+        m3u_path=m3u,
+        book_path=str(book_dir.relative_to(temp_dir)),
+        parent_path="",
+        name="Author - Book [Narrator]",
+        root=temp_dir,
+        conn=conn
+    )
+    conn.commit()
+
+    c = conn.cursor()
+    c.execute("SELECT file_path, file_name, tag_title, duration FROM audiobook_files")
+    row = c.fetchone()
+
+    assert row[0] == "https://archive.org/download/book/000%20%D0%9F%D1%80%D0%BE%D0%BB%D0%BE%D0%B3.mp3"
+    assert row[1] == "000 Пролог.mp3"
+    assert row[2] == "Пролог (ID3)"
+    assert row[3] == 63.0
+    conn.close()

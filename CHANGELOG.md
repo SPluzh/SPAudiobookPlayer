@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.28]
+- **Scanner / Playlists**: Improved chapter names for online M3U playlists by decoding URL-encoded filenames, falling back from numeric-only `#EXTINF` placeholders to decoded filenames, and extracting track titles from embedded audio tags.
+
 ## [1.8.27]
 - **UI / Player**: Fixed settings popups for player buttons (Pitch, Noise Suppression, Sleep Timer, etc.) going off the screen edges when the window is maximized.
 - **UI / Minimal Player (`P`)**: Fixed entering minimal mode from a maximized or fullscreen window, added remembering window position in minimal mode, disabled window resizing and the maximize button, and adjusted the minimal window dimensions to match the player panel.
