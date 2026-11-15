@@ -652,6 +652,8 @@ class MetadataEditDialog(QDialog):
                         library_root = config.get('Paths', 'library_path', fallback='')
                 
                 if library_root:
+                    from utils import get_app_root, resolve_portable_path
+                    library_root = str(resolve_portable_path(library_root, get_app_root()))
                     absolute_path = Path(library_root) / relative_path
                     if absolute_path.exists():
                         # Instantiate AudiobookScanner and run rescanning of covers
@@ -730,6 +732,8 @@ class MetadataEditDialog(QDialog):
                         library_root = config.get('Paths', 'library_path', fallback='')
                 
                 if library_root:
+                    from utils import get_app_root, resolve_portable_path
+                    library_root = str(resolve_portable_path(library_root, get_app_root()))
                     absolute_path = Path(library_root) / relative_path
                     if is_playlist or absolute_path.is_file():
                         return absolute_path.parent

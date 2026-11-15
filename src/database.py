@@ -442,7 +442,46 @@ def init_database(db_file: Path, log_func: Callable[[str], None] = print):
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        
+
+        # Migration: normalize legacy absolute cached cover paths inside data/extracted_covers to portable relative paths
+        try:
+            from utils import get_base_path
+            base_dir = get_base_path()
+
+            def _to_portable_cached_cover(raw_path: Optional[str]) -> Optional[str]:
+                if not raw_path:
+                    return None
+                norm = raw_path.replace("\\", "/")
+                marker = "/data/extracted_covers/"
+                idx = norm.lower().find(marker)
+                if idx != -1:
+                    rel_part = norm[idx + 1:]  # data/extracted_covers/...
+                    if (base_dir / rel_part).exists():
+                        return rel_part
+                return None
+
+            c.execute("SELECT id, cached_cover_path FROM audiobooks WHERE cached_cover_path IS NOT NULL AND cached_cover_path != ''")
+            updates_books = []
+            for row_id, raw_cp in c.fetchall():
+                if Path(raw_cp).is_absolute():
+                    rel_cp = _to_portable_cached_cover(raw_cp)
+                    if rel_cp:
+                        updates_books.append((rel_cp, row_id))
+            if updates_books:
+                c.executemany("UPDATE audiobooks SET cached_cover_path = ? WHERE id = ?", updates_books)
+
+            c.execute("SELECT id, cached_path FROM audiobook_covers WHERE cached_path IS NOT NULL AND cached_path != ''")
+            updates_covers = []
+            for row_id, raw_cp in c.fetchall():
+                if Path(raw_cp).is_absolute():
+                    rel_cp = _to_portable_cached_cover(raw_cp)
+                    if rel_cp:
+                        updates_covers.append((rel_cp, row_id))
+            if updates_covers:
+                c.executemany("UPDATE audiobook_covers SET cached_path = ? WHERE id = ?", updates_covers)
+        except Exception as e:
+            print(f"Migration error for portable covers: {e}")
+
         conn.commit()
     finally:
         conn.close()
@@ -460,6 +499,14 @@ class DatabaseManager:
         except Exception as e:
             print(f"Error during DatabaseManager startup migration: {e}")
         self.recover_crashed_sessions()
+
+    @staticmethod
+    def _resolve_root_str(raw_root: Optional[str]) -> str:
+        """Resolve a stored root_path (absolute or portable relative) to a normalized absolute string."""
+        if not raw_root or not str(raw_root).strip():
+            return ""
+        from utils import get_app_root, resolve_portable_path
+        return str(resolve_portable_path(raw_root, get_app_root()))
 
     def recover_crashed_sessions(self):
         """Find any sessions that were left active (e.g. due to app crash) and close them properly, updating daily stats"""
@@ -745,7 +792,7 @@ class DatabaseManager:
                     'language': language,
                     'year_written': year_written,
                     'year_recorded': year_recorded,
-                    'root_path': os.path.normpath(root_path) if root_path else ''
+                    'root_path': self._resolve_root_str(root_path)
                 })
             
             return data_by_parent
@@ -1149,7 +1196,7 @@ class DatabaseManager:
                     'language': row[23],
                     'year_written': row[24],
                     'year_recorded': row[25],
-                    'root_path': os.path.normpath(row[26]) if row[26] else ''
+                    'root_path': self._resolve_root_str(row[26])
                 }
             return None
         except sqlite3.Error as e:
@@ -1389,7 +1436,7 @@ class DatabaseManager:
                     'language': row[7],
                     'year_written': row[8],
                     'year_recorded': row[9],
-                    'root_path': os.path.normpath(row[10]) if (len(row) > 10 and row[10]) else ''
+                    'root_path': self._resolve_root_str(row[10]) if len(row) > 10 else ''
                 }
             return None
         except sqlite3.Error as e:
@@ -1455,11 +1502,13 @@ class DatabaseManager:
                 WHERE audiobook_id = ?
             ''', (audiobook_id,))
             rows = cursor.fetchall()
+            from utils import get_base_path, resolve_portable_path
+            base_dir = get_base_path()
             return [
                 {
                     'id': r[0],
                     'original_path': r[1],
-                    'cached_path': r[2],
+                    'cached_path': str(resolve_portable_path(r[2], base_dir)) if r[2] else r[2],
                     'is_selected': bool(r[3]),
                     'source_type': r[4]
                 }
@@ -2426,7 +2475,7 @@ class DatabaseManager:
                 return None
             row = cursor.fetchone()
             if row and row[0]:
-                return os.path.normpath(row[0])
+                return self._resolve_root_str(row[0])
             return None
         except sqlite3.Error as e:
             print(f"Database error in get_item_root_path: {e}")
@@ -2456,14 +2505,25 @@ class DatabaseManager:
         """Permanently delete audiobooks associated with a specific root path"""
         if not self.db_file or not Path(self.db_file).exists() or not root_path:
             return
+        from utils import get_app_root, to_portable_path
         norm_root = os.path.normpath(root_path)
+        portable_root = to_portable_path(norm_root, get_app_root())
+        candidates = list({
+            norm_root,
+            norm_root.replace('\\', '/'),
+            norm_root.replace('/', '\\'),
+            portable_root,
+            portable_root.replace('\\', '/'),
+            portable_root.replace('/', '\\'),
+        })
+        placeholders = ",".join("?" for _ in candidates)
         conn = sqlite3.connect(self.db_file)
         try:
             cursor = conn.cursor()
             cursor.execute("PRAGMA foreign_keys = ON")
             cursor.execute(
-                "DELETE FROM audiobooks WHERE root_path = ? OR root_path = ? OR root_path = ?",
-                (norm_root, norm_root.replace('\\', '/'), norm_root.replace('/', '\\'))
+                f"DELETE FROM audiobooks WHERE root_path IN ({placeholders})",
+                candidates,
             )
             conn.commit()
         except sqlite3.Error as e:
@@ -2484,12 +2544,73 @@ class DatabaseManager:
             roots = []
             for row in cursor.fetchall():
                 if row[0]:
-                    norm = os.path.normpath(row[0])
-                    if norm not in roots:
+                    norm = self._resolve_root_str(row[0])
+                    if norm and norm not in roots:
                         roots.append(norm)
             return roots
         except sqlite3.Error as e:
             print(f"Database error in get_available_roots: {e}")
             return []
+        finally:
+            conn.close()
+
+    def get_all_roots(self) -> List[str]:
+        """Return list of distinct non-empty resolved root_paths across all audiobooks."""
+        if not self.db_file or not Path(self.db_file).exists():
+            return []
+        conn = sqlite3.connect(self.db_file)
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT DISTINCT root_path FROM audiobooks WHERE root_path IS NOT NULL AND root_path != ''"
+            )
+            roots = []
+            for row in cursor.fetchall():
+                if row[0]:
+                    norm = self._resolve_root_str(row[0])
+                    if norm and norm not in roots:
+                        roots.append(norm)
+            return roots
+        except sqlite3.Error as e:
+            print(f"Database error in get_all_roots: {e}")
+            return []
+        finally:
+            conn.close()
+
+    def relocate_root(self, old_root: str, new_root: str) -> int:
+        """
+        Update audiobooks.root_path from ``old_root`` to ``new_root`` (stored in portable form
+        if applicable) without rescanning or losing progress. Returns updated row count.
+        """
+        if not self.db_file or not Path(self.db_file).exists() or not old_root or not new_root:
+            return 0
+        from utils import get_app_root, to_portable_path
+        app_root = get_app_root()
+        norm_old = os.path.normpath(old_root)
+        portable_old = to_portable_path(norm_old, app_root)
+        new_stored = to_portable_path(new_root, app_root)
+
+        candidates = list({
+            norm_old,
+            norm_old.replace('\\', '/'),
+            norm_old.replace('/', '\\'),
+            portable_old,
+            portable_old.replace('\\', '/'),
+            portable_old.replace('/', '\\'),
+        })
+        placeholders = ",".join("?" for _ in candidates)
+        conn = sqlite3.connect(self.db_file)
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                f"UPDATE audiobooks SET root_path = ? WHERE root_path IN ({placeholders})",
+                [new_stored, *candidates],
+            )
+            updated = cursor.rowcount
+            conn.commit()
+            return updated
+        except sqlite3.Error as e:
+            print(f"Database error in relocate_root: {e}")
+            return 0
         finally:
             conn.close()

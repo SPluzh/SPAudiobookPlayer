@@ -83,6 +83,10 @@ from translations import (
 )
 from utils import (
     get_base_path,
+    get_app_root,
+    to_portable_path,
+    resolve_portable_path,
+    find_relocated_drive,
     get_icon,
     load_icon,
     resize_icon,
@@ -1170,13 +1174,48 @@ class AudiobookPlayerWindow(QMainWindow):
         set_icon_stroke_width(self.icon_thickness)
 
         # Filesystem Path Configurations
+        app_root = get_app_root()
         raw_paths = config.get("Paths", "paths", fallback="")
         raw_excluded = config.get("Paths", "excluded_paths", fallback="")
-        self.library_paths = [os.path.normpath(p.strip()) for p in raw_paths.split(";") if p.strip()]
-        self.excluded_library_paths = [os.path.normpath(p.strip()) for p in raw_excluded.split(";") if p.strip()]
+        self.library_paths = [
+            str(resolve_portable_path(p.strip(), app_root))
+            for p in raw_paths.split(";") if p.strip()
+        ]
+        self.excluded_library_paths = [
+            str(resolve_portable_path(p.strip(), app_root))
+            for p in raw_excluded.split(";") if p.strip()
+        ]
         default_path_raw = config.get("Paths", "default_path", fallback="")
-        if not self.library_paths and default_path_raw:
-            self.library_paths = [os.path.normpath(default_path_raw.strip())]
+        if not self.library_paths and default_path_raw.strip():
+            self.library_paths = [str(resolve_portable_path(default_path_raw.strip(), app_root))]
+
+        # Auto-relocate missing library roots if only the drive letter changed (e.g. USB/external drive)
+        relocated_map = {}
+        updated_library_paths = []
+        for p in self.library_paths:
+            if p and not os.path.exists(p):
+                relocated = find_relocated_drive(p)
+                if relocated:
+                    relocated_map[p] = relocated
+                    updated_library_paths.append(relocated)
+                    continue
+            updated_library_paths.append(p)
+        if relocated_map:
+            self.library_paths = updated_library_paths
+            self.excluded_library_paths = [
+                relocated_map.get(p, p) for p in self.excluded_library_paths
+            ]
+            if hasattr(self, "db_manager") and self.db_manager:
+                for old_p, new_p in relocated_map.items():
+                    self.db_manager.relocate_root(old_p, new_p)
+
+        # Also check any DB roots not present in settings.ini for drive relocation
+        if hasattr(self, "db_manager") and self.db_manager and hasattr(self.db_manager, "get_all_roots"):
+            for db_root in self.db_manager.get_all_roots():
+                if db_root and not os.path.exists(db_root):
+                    relocated = find_relocated_drive(db_root)
+                    if relocated:
+                        self.db_manager.relocate_root(db_root, relocated)
 
         active_paths = self.get_active_library_paths()
         if active_paths:
@@ -1188,7 +1227,7 @@ class AudiobookPlayerWindow(QMainWindow):
         ff_path_str = config.get(
             "Paths",
             "ffprobe_path",
-            fallback=str(self.script_dir / "resources" / "bin" / "ffprobe.exe"),
+            fallback="resources/bin/ffprobe.exe",
         )
         self.ffprobe_path = Path(ff_path_str)
         if not self.ffprobe_path.is_absolute():
@@ -1614,10 +1653,14 @@ class AudiobookPlayerWindow(QMainWindow):
         # Filesystem Path Configs
         if "Paths" not in config:
             config["Paths"] = {}
-        config["Paths"]["paths"] = ";".join(getattr(self, "library_paths", []))
-        config["Paths"]["excluded_paths"] = ";".join(getattr(self, "excluded_library_paths", []))
+        app_root = get_app_root()
+        portable_paths = [to_portable_path(p, app_root) for p in getattr(self, "library_paths", []) if p]
+        portable_excluded = [to_portable_path(p, app_root) for p in getattr(self, "excluded_library_paths", []) if p]
+        config["Paths"]["paths"] = ";".join(portable_paths)
+        config["Paths"]["excluded_paths"] = ";".join(portable_excluded)
         active_paths = self.get_active_library_paths()
-        config["Paths"]["default_path"] = active_paths[0] if active_paths else (self.library_paths[0] if getattr(self, "library_paths", None) else "")
+        primary_path = active_paths[0] if active_paths else (self.library_paths[0] if getattr(self, "library_paths", None) else "")
+        config["Paths"]["default_path"] = to_portable_path(primary_path, app_root) if primary_path else ""
         config["Paths"]["default_cover_file"] = self.default_cover_file
         config["Paths"]["folder_cover_file"] = self.folder_cover_file
 

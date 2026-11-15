@@ -415,14 +415,16 @@ class SettingsDialog(QDialog):
         directory = QFileDialog.getExistingDirectory(self, tr("settings.choose_directory"), old_path)
         if directory:
             norm = os.path.normpath(directory)
-            if norm != os.path.normpath(old_path):
+            norm_old = os.path.normpath(old_path)
+            if norm != norm_old:
                 for i in range(self.pathslist.topLevelItemCount()):
                     if os.path.normpath(self.pathslist.topLevelItem(i).text(0)) == norm:
                         return
-                if not hasattr(self, "_deleted_paths"):
-                    self._deleted_paths = []
-                if os.path.normpath(old_path) not in self._deleted_paths:
-                    self._deleted_paths.append(os.path.normpath(old_path))
+                if not hasattr(self, "_relocated_paths"):
+                    self._relocated_paths = []
+                self._relocated_paths.append((norm_old, norm))
+                if hasattr(self, "_deleted_paths") and norm in self._deleted_paths:
+                    self._deleted_paths.remove(norm)
                 current.setText(0, norm)
                 self._validate_path(current)
 
@@ -460,6 +462,11 @@ class SettingsDialog(QDialog):
                 excluded_paths.append(p)
         active_paths = [p for p in all_paths if p not in excluded_paths]
         primary_path = active_paths[0] if active_paths else (all_paths[0] if all_paths else "")
+        if hasattr(self, "_relocated_paths") and self._relocated_paths and self.db_manager:
+            for old_p, new_p in self._relocated_paths:
+                if hasattr(self.db_manager, "relocate_root"):
+                    self.db_manager.relocate_root(old_p, new_p)
+            self._relocated_paths.clear()
         if hasattr(self, "_deleted_paths") and self._deleted_paths and self.db_manager:
             for p in self._deleted_paths:
                 if hasattr(self.db_manager, "delete_audiobooks_by_root"):

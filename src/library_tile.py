@@ -1726,7 +1726,7 @@ class VirtualTileCanvas(QWidget):
         is_completed = status_data[1] if len(status_data) > 1 else False
         is_favorite = status_data[2] if len(status_data) > 2 else False
 
-        cover_path = item.data(0, Qt.ItemDataRole.UserRole + 5)
+        cover_path = item.data(0, Qt.ItemDataRole.UserRole + 6) or item.data(0, Qt.ItemDataRole.UserRole + 5)
         tags = item.data(0, Qt.ItemDataRole.UserRole + 4) or []
 
         return {
@@ -1905,18 +1905,12 @@ class VirtualTileCanvas(QWidget):
                 for book in block["books"]:
                     cover_p_str = book.get("cover_path")
                     if cover_p_str:
-                        cover_p = Path(cover_p_str)
-                        if (
-                            not cover_p.is_absolute()
-                            and self.tile_flow_widget.config.get("default_path")
-                        ):
-                            cover_p = (
-                                Path(
-                                    self.tile_flow_widget.config.get("default_path")
-                                )
-                                / cover_p
-                            )
-                        if str(cover_p) == path:
+                        from utils import resolve_cover_path
+                        cover_p = resolve_cover_path(
+                            cover_p_str,
+                            self.tile_flow_widget.config.get("default_path"),
+                        )
+                        if cover_p and str(cover_p) == path:
                             self.update(book["rect"])
 
     def update_selection_state(self, selected_paths):
@@ -1961,16 +1955,12 @@ class VirtualTileCanvas(QWidget):
                 should_clear_cover = (new_cover_path != old_cover_path)
 
             if should_clear_cover and new_cover_path:
-                cover_p = Path(new_cover_path)
-                if (
-                    not cover_p.is_absolute()
-                    and self.tile_flow_widget.config.get("default_path")
-                ):
-                    cover_p = (
-                        Path(self.tile_flow_widget.config.get("default_path"))
-                        / cover_p
-                    )
-                abs_path_str = str(cover_p)
+                from utils import resolve_cover_path
+                cover_p = resolve_cover_path(
+                    new_cover_path,
+                    self.tile_flow_widget.config.get("default_path"),
+                )
+                abs_path_str = str(cover_p) if cover_p else str(new_cover_path)
                 self.cover_loader._requested.discard((abs_path_str, physical_size))
                 self.cover_cache.pop((abs_path_str, physical_size), None)
             self.update_layout()
@@ -2950,15 +2940,12 @@ class VirtualTileCanvas(QWidget):
         cover_path = book.get("cover_path")
         pixmap = None
         if cover_path:
-            cover_p = Path(cover_path)
-            if (
-                not cover_p.is_absolute()
-                and self.tile_flow_widget.config.get("default_path")
-            ):
-                cover_p = (
-                    Path(self.tile_flow_widget.config.get("default_path")) / cover_p
-                )
-            abs_path_str = str(cover_p)
+            from utils import resolve_cover_path
+            cover_p = resolve_cover_path(
+                cover_path,
+                self.tile_flow_widget.config.get("default_path"),
+            )
+            abs_path_str = str(cover_p) if cover_p else str(cover_path)
             pixmap = self.cover_cache.get((abs_path_str, physical_size))
             if not pixmap:
                 self.cover_loader.queue_load(abs_path_str, physical_size)

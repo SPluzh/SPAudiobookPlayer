@@ -342,9 +342,11 @@ class BassPlayer:
                 error_code = bass.BASS_ErrorGetCode()
                 if error_code == 41:  # BASS_ERROR_FILEFORM
                     # Check for ffmpeg from config or default
-                    config_path = os.path.join(os.path.dirname(__file__), "resources", "settings.ini")
-                    ffmpeg_path = os.path.join(os.path.dirname(__file__), "resources/bin/ffmpeg.exe") # Default
-                    temp_dir = os.path.join(os.path.dirname(__file__), "data", "temp") # Default
+                    from utils import get_base_path
+                    base_dir = str(get_base_path())
+                    config_path = os.path.join(base_dir, "resources", "settings.ini")
+                    ffmpeg_path = os.path.join(base_dir, "resources", "bin", "ffmpeg.exe") # Default
+                    temp_dir = os.path.join(base_dir, "data", "temp") # Default
                     
                     if os.path.exists(config_path):
                         import configparser
@@ -356,7 +358,7 @@ class BassPlayer:
                                 if 'temp_dir' in config['Paths']:
                                     configured_temp = config['Paths']['temp_dir']
                                     if not os.path.isabs(configured_temp):
-                                        temp_dir = os.path.join(os.path.dirname(__file__), configured_temp)
+                                        temp_dir = os.path.join(base_dir, configured_temp)
                                     else:
                                         temp_dir = configured_temp
                                 
@@ -364,7 +366,7 @@ class BassPlayer:
                                 if 'ffmpeg_path' in config['Paths']:
                                     configured_ffmpeg = config['Paths']['ffmpeg_path']
                                     if not os.path.isabs(configured_ffmpeg):
-                                        ffmpeg_path = os.path.join(os.path.dirname(__file__), configured_ffmpeg)
+                                        ffmpeg_path = os.path.join(base_dir, configured_ffmpeg)
                                     else:
                                         ffmpeg_path = configured_ffmpeg
                         except:

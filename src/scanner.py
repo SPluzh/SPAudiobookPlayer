@@ -3,6 +3,7 @@ import sqlite3
 import re
 import time
 from pathlib import Path
+from typing import Optional
 import configparser
 import json
 import sys
@@ -13,6 +14,7 @@ from urllib.parse import urlparse, unquote
 
 from database import init_database
 from lang_detector import detect as detect_language
+from utils import get_base_path, get_app_root, to_portable_path, resolve_portable_path
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import Qt
 
@@ -79,7 +81,7 @@ class AudiobookScanner:
 
     def __init__(self, config_file='settings.ini'):
         """Initialize scanner and load configurations"""
-        self.script_dir = Path(__file__).parent
+        self.script_dir = get_base_path()
         
         config_path = Path(config_file)
         if config_path.is_absolute():
@@ -127,6 +129,18 @@ class AudiobookScanner:
         self.covers_dir.mkdir(exist_ok=True)
         self._print_settings_summary()
         self._init_database()
+
+    def _to_portable_cover(self, cover_path) -> str:
+        """Convert a cached cover path inside script_dir to a portable relative path."""
+        if not cover_path:
+            return ""
+        return to_portable_path(cover_path, self.script_dir, max_parent_levels=0)
+
+    def _resolve_cached_cover(self, cover_path_str) -> Optional[Path]:
+        """Resolve a stored cached cover path (relative to script_dir or absolute) to Path."""
+        if not cover_path_str:
+            return None
+        return resolve_portable_path(cover_path_str, self.script_dir)
 
     def _load_translations(self):
         """Load translation file based on configuration"""
@@ -1099,9 +1113,9 @@ class AudiobookScanner:
         if existing and existing[1] == current_state_hash and not force_rescan and not was_matched_by_hash:
             db_content_hash = existing[2] if len(existing) > 2 else None
             if content_hash and not db_content_hash:
-                c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, content_hash = ? WHERE id = ?", (os.path.normpath(str(root)), content_hash, existing[0]))
+                c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, content_hash = ? WHERE id = ?", (to_portable_path(root, get_app_root()), content_hash, existing[0]))
             else:
-                c.execute("UPDATE audiobooks SET is_available = 1, root_path = ? WHERE id = ?", (os.path.normpath(str(root)), existing[0]))
+                c.execute("UPDATE audiobooks SET is_available = 1, root_path = ? WHERE id = ?", (to_portable_path(root, get_app_root()), existing[0]))
             return
 
         from collections import Counter
@@ -1243,7 +1257,7 @@ class AudiobookScanner:
                   file_count, total_duration, rel_m3u,
                   cover, cover_cached, current_state_hash,
                   common_codec, bitrate_min, bitrate_max, bitrate_mode, container_val,
-                  total_size_val, content_hash, os.path.normpath(str(root)), book_path))
+                  total_size_val, content_hash, to_portable_path(root, get_app_root()), book_path))
         else:
             c.execute("""
                 INSERT INTO audiobooks
@@ -1261,7 +1275,7 @@ class AudiobookScanner:
                   file_count, total_duration, rel_m3u,
                   cover, cover_cached, current_state_hash,
                   common_codec, bitrate_min, bitrate_max, bitrate_mode, container_val,
-                  total_size_val, content_hash, os.path.normpath(str(root))))
+                  total_size_val, content_hash, to_portable_path(root, get_app_root())))
             c.execute("SELECT id FROM audiobooks WHERE path = ?", (book_path,))
             book_id = c.fetchone()[0]
 
@@ -1591,7 +1605,7 @@ class AudiobookScanner:
             
             # Check directly if file exists
             if cover_path.exists() and not force_update:
-                 return str(cover_path)
+                 return self._to_portable_cover(cover_path)
 
             img_data = None
             
@@ -1623,7 +1637,7 @@ class AudiobookScanner:
                 if not image.isNull():
                      scaled = image.scaled(300, 300, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
                      scaled.save(str(cover_path), "JPG")
-                     return str(cover_path)
+                     return self._to_portable_cover(cover_path)
 
         except Exception:
             pass
@@ -1679,7 +1693,7 @@ class AudiobookScanner:
                          # Fallback to direct copy
                          shutil.copy2(src_path, dest_path)
                          
-                return str(dest_path)
+                return self._to_portable_cover(dest_path)
             except Exception as e:
                 self._log_error(f"Error caching cover: {e}")
                 try:
@@ -1689,7 +1703,7 @@ class AudiobookScanner:
                     dest_path = self.covers_dir / f"{safe_name}{ext}"
                     if not dest_path.exists() or force_update:
                         shutil.copy2(src_path, dest_path)
-                    return str(dest_path)
+                    return self._to_portable_cover(dest_path)
                 except:
                     return None
 
@@ -1960,13 +1974,14 @@ class AudiobookScanner:
             is_selected = 1 if idx == selected_file_idx else 0
             
             if is_selected:
-                if selected_cover_cached_path and Path(selected_cover_cached_path).exists() and not force_update:
-                    cached_path_str = selected_cover_cached_path
+                resolved_sel = self._resolve_cached_cover(selected_cover_cached_path)
+                if resolved_sel and resolved_sel.exists() and not force_update:
+                    cached_path_str = self._to_portable_cover(resolved_sel)
                 else:
-                    dest_path = Path(selected_cover_cached_path) if selected_cover_cached_path else (self.covers_dir / f"{safe_name}{ext}")
+                    dest_path = resolved_sel if resolved_sel else (self.covers_dir / f"{safe_name}{ext}")
                     success = cache_original_file(p, dest_path, force_update=force_update)
                     if success:
-                        cached_path_str = str(dest_path)
+                        cached_path_str = self._to_portable_cover(dest_path)
                     else:
                         continue
             else:
@@ -1976,7 +1991,7 @@ class AudiobookScanner:
                 # Cache the file
                 success = cache_original_file(p, dest_path, force_update=force_update)
                 if success:
-                    cached_path_str = str(dest_path)
+                    cached_path_str = self._to_portable_cover(dest_path)
                 else:
                     continue
             
@@ -2054,14 +2069,18 @@ class AudiobookScanner:
                             is_selected = 1
                             
                         if is_selected:
-                            if selected_cover_cached_path and Path(selected_cover_cached_path).exists() and not force_update:
-                                cached_path_str = selected_cover_cached_path
+                            resolved_sel = self._resolve_cached_cover(selected_cover_cached_path)
+                            if resolved_sel and resolved_sel.exists() and not force_update:
+                                cached_path_str = self._to_portable_cover(resolved_sel)
+                                dest_abs = resolved_sel
                             else:
-                                cached_path_str = selected_cover_cached_path if selected_cover_cached_path else str(self.covers_dir / f"{safe_name}.jpg")
+                                dest_abs = resolved_sel if resolved_sel else (self.covers_dir / f"{safe_name}.jpg")
+                                cached_path_str = self._to_portable_cover(dest_abs)
                         else:
-                            cached_path_str = str(self.covers_dir / f"{safe_name}_emb_{short_hash}.jpg")
+                            dest_abs = self.covers_dir / f"{safe_name}_emb_{short_hash}.jpg"
+                            cached_path_str = self._to_portable_cover(dest_abs)
                             
-                        success = cache_embedded_data(img_data, cached_path_str, force_update=force_update)
+                        success = cache_embedded_data(img_data, str(dest_abs), force_update=force_update)
                         if success:
                             if cached_path_str not in seen_cached_paths:
                                 seen_cached_paths.add(cached_path_str)
@@ -2415,8 +2434,9 @@ class AudiobookScanner:
         start_time = time.time()
         self._log_header(self.tr("scanner.scan_start"))
         
-        root = Path(root_path)
-        root_str = os.path.normpath(str(root))
+        root = resolve_portable_path(root_path, get_app_root())
+        abs_root_str = to_portable_path(root, get_app_root())
+        root_str = to_portable_path(root, get_app_root())
         self._log_item("Root", str(root))
         
         if not root.exists():
@@ -2445,7 +2465,9 @@ class AudiobookScanner:
                 if null_hash_books:
                     self._log_info(f"Backfilling content hashes for {len(null_hash_books)} existing books...")
                     for book_id, path_str, is_playlist, playlist_path, row_root in null_hash_books:
-                        row_root_p = Path(row_root) if (row_root and Path(row_root).exists()) else root
+                        row_root_p = resolve_portable_path(row_root, get_app_root()) if row_root else root
+                        if not row_root_p.exists():
+                            row_root_p = root
                         try:
                             # Resolve full path of the first audio file or playlist file
                             resolved_file = None
@@ -2539,15 +2561,15 @@ class AudiobookScanner:
                 c.execute("""
                     UPDATE audiobooks 
                     SET is_available = 0 
-                    WHERE (root_path = ? OR root_path IS NULL OR root_path = '')
+                    WHERE (root_path IN (?, ?) OR root_path IS NULL OR root_path = '')
                       AND (path = ? OR path LIKE ?)
-                """, (root_str, subfolder_rel, subfolder_rel + os.sep + '%'))
+                """, (root_str, abs_root_str, subfolder_rel, subfolder_rel + os.sep + '%'))
             else:
                 c.execute("""
                     UPDATE audiobooks 
                     SET is_available = 0 
-                    WHERE root_path = ? OR root_path IS NULL OR root_path = ''
-                """, (root_str,))
+                    WHERE root_path IN (?, ?) OR root_path IS NULL OR root_path = ''
+                """, (root_str, abs_root_str))
             
             c.execute("SELECT COUNT(*) FROM temp_state")
             saved_count = c.fetchone()[0]
@@ -2701,8 +2723,8 @@ class AudiobookScanner:
                     c.execute("""
                         SELECT id, state_hash, codec, total_size, cover_path, path
                         FROM audiobooks
-                        WHERE content_hash = ? AND is_folder = 0 AND (root_path = ? OR root_path IS NULL OR root_path = '')
-                    """, (content_hash, root_str))
+                        WHERE content_hash = ? AND is_folder = 0 AND (root_path IN (?, ?) OR root_path IS NULL OR root_path = '')
+                    """, (content_hash, root_str, abs_root_str))
                     hash_match = c.fetchone()
                     if hash_match:
                         matched_id = hash_match[0]
@@ -2982,10 +3004,11 @@ class AudiobookScanner:
                     book_id, existing_cover_path, existing_cached_cover_path = existing_row
                     
                     # If there was a previously selected cover and it still exists/is valid, preserve it
-                    if existing_cached_cover_path and Path(existing_cached_cover_path).exists():
+                    resolved_existing_cached = self._resolve_cached_cover(existing_cached_cover_path)
+                    if resolved_existing_cached and resolved_existing_cached.exists():
                         if not existing_cover_path or Path(existing_cover_path).exists():
                             cover = existing_cover_path
-                            cover_cached = existing_cached_cover_path
+                            cover_cached = self._to_portable_cover(resolved_existing_cached)
                             
                     # Update metadata only, preserve progress and status
                     c.execute("""
@@ -3297,11 +3320,13 @@ class AudiobookScanner:
         content_hash = self._get_content_hash(file_path)
         if not existing_row_data and content_hash:
             # Fallback to lookup by content_hash to preserve progress on rename/move WITHIN the same root
+            portable_root = to_portable_path(root, get_app_root())
+            abs_root = to_portable_path(root, get_app_root())
             c.execute("""
                 SELECT id, state_hash, codec, cover_path, cached_cover_path, total_size, path
                 FROM audiobooks
-                WHERE content_hash = ? AND is_folder = 0 AND (root_path = ? OR root_path IS NULL OR root_path = '')
-            """, (content_hash, os.path.normpath(str(root))))
+                WHERE content_hash = ? AND is_folder = 0 AND (root_path IN (?, ?) OR root_path IS NULL OR root_path = '')
+            """, (content_hash, portable_root, abs_root))
             hash_match = c.fetchone()
             if hash_match:
                 matched_id = hash_match[0]
@@ -3311,7 +3336,7 @@ class AudiobookScanner:
                         UPDATE audiobooks
                         SET path = ?, parent_path = ?, name = ?, root_path = ?
                         WHERE id = ?
-                    """, (str(rel), str(parent), file_path.name, os.path.normpath(str(root)), matched_id))
+                    """, (str(rel), str(parent), file_path.name, to_portable_path(root, get_app_root()), matched_id))
                     existing_row_data = hash_match
                     was_matched_by_hash = True
                     self._log_success(self.tr("scanner.matched_by_content", path=str(rel)), indent=2)
@@ -3329,18 +3354,18 @@ class AudiobookScanner:
                             total_size = file_path.stat().st_size
                         except Exception:
                             total_size = 0
-                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ?, content_hash = ? WHERE id = ?", (os.path.normpath(str(root)), total_size, content_hash, db_id))
+                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ?, content_hash = ? WHERE id = ?", (to_portable_path(root, get_app_root()), total_size, content_hash, db_id))
                     else:
-                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, content_hash = ? WHERE id = ?", (os.path.normpath(str(root)), content_hash, db_id))
+                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, content_hash = ? WHERE id = ?", (to_portable_path(root, get_app_root()), content_hash, db_id))
                 else:
                     if not db_total_size:
                         try:
                             total_size = file_path.stat().st_size
                         except Exception:
                             total_size = 0
-                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ? WHERE id = ?", (os.path.normpath(str(root)), total_size, db_id))
+                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ? WHERE id = ?", (to_portable_path(root, get_app_root()), total_size, db_id))
                     else:
-                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ? WHERE id = ?", (os.path.normpath(str(root)), db_id))
+                        c.execute("UPDATE audiobooks SET is_available = 1, root_path = ? WHERE id = ?", (to_portable_path(root, get_app_root()), db_id))
                 if verbose:
                     self._log_info(self.tr('scanner.skip_existing', path=rel), indent=2)
                 return
@@ -3392,10 +3417,11 @@ class AudiobookScanner:
         
         if existing_row_data:
             _, _, _, existing_cover_path, existing_cached_cover_path = existing_row_data
-            if existing_cached_cover_path and Path(existing_cached_cover_path).exists():
+            resolved_existing_cached = self._resolve_cached_cover(existing_cached_cover_path)
+            if resolved_existing_cached and resolved_existing_cached.exists():
                 if not existing_cover_path or Path(existing_cover_path).exists():
                     cover = existing_cover_path
-                    cover_cached = existing_cached_cover_path
+                    cover_cached = self._to_portable_cover(resolved_existing_cached)
         
         # Check matching chapters
         chapters = []
@@ -3512,7 +3538,7 @@ class AudiobookScanner:
                 year_written,
                 year_recorded,
                 content_hash,
-                os.path.normpath(str(root)),
+                to_portable_path(root, get_app_root()),
                 str(rel)
             ))
              book_id = existing_row_data[0]
@@ -3574,7 +3600,7 @@ class AudiobookScanner:
                 year_written,
                 year_recorded,
                 content_hash,
-                os.path.normpath(str(root))
+                to_portable_path(root, get_app_root())
             ))
              c.execute("SELECT id FROM audiobooks WHERE path = ?", (str(rel),))
              book_id = c.fetchone()[0]

@@ -1762,11 +1762,10 @@ class LibraryWidget(QWidget):
 
         abs_cover_str = None
         if cover_p_str:
-            cover_p = Path(cover_p_str)
-            # For relative paths (legacy or uncached), resolve them against the library's root directory
-            if not cover_p.is_absolute():
-                cover_p = self._resolve_item_abs_path(cover_p_str, data)
-            abs_cover_str = str(cover_p)
+            from utils import resolve_cover_path
+            cover_p = resolve_cover_path(cover_p_str, data.get("root_path"))
+            if cover_p:
+                abs_cover_str = str(cover_p)
 
         item.setIcon(0, self.default_audiobook_icon)
         item.setData(0, Qt.ItemDataRole.UserRole + 5, cover_p_str)
@@ -2956,10 +2955,10 @@ class LibraryWidget(QWidget):
 
             abs_cover_str = None
             if cover_p_str:
-                cover_p = Path(cover_p_str)
-                if not cover_p.is_absolute():
-                    cover_p = self._resolve_item_abs_path(cover_p_str, data)
-                abs_cover_str = str(cover_p)
+                from utils import resolve_cover_path
+                cover_p = resolve_cover_path(cover_p_str, data.get("root_path"))
+                if cover_p:
+                    abs_cover_str = str(cover_p)
 
             if cover_is_changed:
                 from utils import load_icon
@@ -3551,10 +3550,9 @@ class LibraryWidget(QWidget):
             has_cover = False
             if cover_p_str:
                 try:
-                    cover_p = Path(cover_p_str)
-                    if not cover_p.is_absolute():
-                        cover_p = self._resolve_item_abs_path(cover_p_str, item_data)
-                    if cover_p.exists():
+                    from utils import resolve_cover_path
+                    cover_p = resolve_cover_path(cover_p_str, item_data.get("root_path"))
+                    if cover_p and cover_p.exists():
                         has_cover = True
                 except Exception:
                     pass

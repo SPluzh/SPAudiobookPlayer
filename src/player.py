@@ -151,6 +151,15 @@ class PlaybackController:
             else:
                 self.current_book_root = self.library_root
 
+            if self.current_cover_path:
+                from utils import resolve_cover_path
+                resolved_cov = resolve_cover_path(
+                    self.current_cover_path,
+                    str(self.current_book_root) if self.current_book_root else None,
+                )
+                if resolved_cov:
+                    self.current_cover_path = str(resolved_cov)
+
             # Resolve path relative to active root
             file_info = self.files_list[self.current_file_index]
             rel_file_path = file_info['path']

@@ -1,7 +1,9 @@
 import sys
+import os
 import io
 from pathlib import Path
 from functools import lru_cache
+from typing import Optional, Union
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon, QPixmap, QPainter
@@ -11,12 +13,140 @@ def get_base_path():
     """Return the base path for application resources (handles frozen exe and dev modes)"""
     if getattr(sys, 'frozen', False):
         if hasattr(sys, '_MEIPASS'):
-            # One-file mode
+            # One-file / PyInstaller 6+ _internal mode
             return Path(sys._MEIPASS)
         # One-dir mode
         return Path(sys.executable).parent
     # Dev mode
     return Path(__file__).parent
+
+
+def get_app_root() -> Path:
+    """Return the portable application root directory (exe folder in frozen mode, repo root in dev mode)."""
+    if getattr(sys, 'frozen', False):
+        return Path(sys.executable).parent
+    return Path(__file__).parent.parent
+
+
+def to_portable_path(
+    path_value: Union[str, Path],
+    base_dir: Optional[Path] = None,
+    max_parent_levels: int = 1,
+) -> str:
+    """
+    Convert an absolute path to a portable relative path if it resides within
+    ``base_dir`` or at most ``max_parent_levels`` parent directories above it.
+    Otherwise return the normalized original path.
+    """
+    if not path_value:
+        return ""
+    raw = str(path_value).strip()
+    if not raw:
+        return ""
+    if raw.startswith(("http://", "https://")):
+        return raw
+
+    p = Path(raw)
+    if not p.is_absolute():
+        return raw.replace("\\", "/")
+
+    base = Path(base_dir) if base_dir is not None else get_app_root()
+    try:
+        abs_target = os.path.abspath(raw)
+        abs_base = os.path.abspath(str(base))
+        drive_t, _ = os.path.splitdrive(abs_target)
+        drive_b, _ = os.path.splitdrive(abs_base)
+        if drive_t.lower() != drive_b.lower():
+            return os.path.normpath(raw)
+
+        rel = os.path.relpath(abs_target, abs_base)
+        parts = Path(rel).parts
+        up_count = 0
+        for part in parts:
+            if part == "..":
+                up_count += 1
+            else:
+                break
+        if up_count <= max_parent_levels:
+            return rel.replace("\\", "/")
+    except Exception:
+        pass
+    return os.path.normpath(raw)
+
+
+def resolve_portable_path(path_str: Union[str, Path], base_dir: Optional[Path] = None) -> Path:
+    """Resolve a potentially relative portable path against ``base_dir`` (default: ``get_app_root()``)."""
+    if not path_str:
+        return Path("")
+    raw = str(path_str).strip()
+    if not raw:
+        return Path("")
+    p = Path(raw)
+    if p.is_absolute():
+        return Path(os.path.normpath(raw))
+    base = Path(base_dir) if base_dir is not None else get_app_root()
+    return Path(os.path.normpath(str(base / p)))
+
+
+def resolve_cover_path(path_str: Optional[str], book_root: Optional[str] = None) -> Optional[Path]:
+    """
+    Resolve a stored cover path (cached or original) to an absolute Path.
+    Supports:
+    - absolute paths (legacy)
+    - paths relative to ``get_base_path()`` (e.g. ``data/extracted_covers/...``)
+    - paths relative to ``book_root`` (e.g. ``Author/Book/cover.jpg``)
+    """
+    if not path_str:
+        return None
+    raw = str(path_str).strip()
+    if not raw:
+        return None
+    p = Path(raw)
+    if p.is_absolute():
+        return Path(os.path.normpath(raw))
+
+    cand_base = Path(os.path.normpath(str(get_base_path() / p)))
+    if cand_base.exists():
+        return cand_base
+
+    if book_root:
+        abs_root = resolve_portable_path(book_root, get_app_root())
+        cand_book = Path(os.path.normpath(str(abs_root / p)))
+        if cand_book.exists():
+            return cand_book
+        if not raw.replace("\\", "/").startswith(("data/", "resources/")):
+            return cand_book
+
+    return cand_base
+
+
+def find_relocated_drive(missing_path: str) -> Optional[str]:
+    """
+    On Windows, if ``missing_path`` does not exist, probe other mounted drive letters
+    for the same relative tail (e.g. ``D:\\Audiobooks`` -> ``E:\\Audiobooks``).
+    """
+    if sys.platform != "win32" or not missing_path:
+        return None
+    p = Path(missing_path)
+    if not p.is_absolute() or p.exists():
+        return None
+    try:
+        import ctypes
+        drive, tail = os.path.splitdrive(os.path.abspath(missing_path))
+        if not drive or not tail:
+            return None
+        bitmask = ctypes.windll.kernel32.GetLogicalDrives()
+        for i in range(2, 26):  # Skip A: and B:
+            if bitmask & (1 << i):
+                letter = chr(65 + i) + ":"
+                if letter.lower() == drive.lower():
+                    continue
+                candidate = f"{letter}{tail}"
+                if os.path.isdir(candidate):
+                    return os.path.normpath(candidate)
+    except Exception:
+        pass
+    return None
 
 ICON_COLOR = "#cccccc"
 ICON_STROKE_WIDTH = 2.0
