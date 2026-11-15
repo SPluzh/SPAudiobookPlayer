@@ -708,6 +708,7 @@ class LibraryWidget(QWidget):
 
         filter_layout = QHBoxLayout()
         filter_layout.setSpacing(10)
+        self.filter_layout = filter_layout
 
         # Tile View Toggle
         self.btn_tile_view = QPushButton("")
@@ -911,6 +912,22 @@ class LibraryWidget(QWidget):
 
         layout.addLayout(filter_layout)
 
+        self._middle_filter_widgets = [
+            self.btn_mass_select,
+            self.btn_mass_select_arrow,
+            self.btn_meta_filter,
+            self.btn_meta_filter_arrow,
+            self.btn_favorites,
+            self.btn_tags,
+            self.btn_tags_arrow,
+            self.filter_separator,
+        ]
+        self._right_toolbar_widgets = [
+            self.btn_show_folders,
+            self.btn_sort,
+            self.btn_sort_field,
+        ]
+
         self.stack = QStackedWidget()
 
         self.tree = LibraryTree()
@@ -998,6 +1015,103 @@ class LibraryWidget(QWidget):
         # Tag filter
         if hasattr(self, "btn_tags") and self.btn_tags:
             self._update_btn_label(self.btn_tags, "library.filter_tags", show_text)
+
+        self._update_toolbar_visibility()
+
+    def _widget_required_width(self, widget: QWidget) -> int:
+        """Return the minimum horizontal space a toolbar widget requires."""
+        return max(
+            widget.minimumWidth(),
+            widget.sizeHint().width(),
+            widget.minimumSizeHint().width(),
+        )
+
+    def _calculate_filter_layout_width(
+        self, hidden_widgets: set, squeeze_per_item: int = 6
+    ) -> int:
+        """Calculate required width of filter_layout when hidden_widgets are excluded."""
+        if not hasattr(self, "filter_layout") or not self.filter_layout:
+            return 0
+
+        margins = self.filter_layout.contentsMargins()
+        spacing = max(0, self.filter_layout.spacing())
+        total_width = margins.left() + margins.right()
+        visible_items = 0
+        seen_spacer = False
+        has_visible_after_spacer = False
+
+        for i in range(self.filter_layout.count()):
+            item = self.filter_layout.itemAt(i)
+            if item.spacerItem() is not None:
+                seen_spacer = True
+                continue
+
+            item_width = 0
+            if item.widget() is not None:
+                w = item.widget()
+                if w not in hidden_widgets:
+                    item_width = self._widget_required_width(w)
+                    visible_items += 1
+                    if seen_spacer:
+                        has_visible_after_spacer = True
+            elif item.layout() is not None:
+                sub_layout = item.layout()
+                sub_spacing = max(0, sub_layout.spacing())
+                sub_margins = sub_layout.contentsMargins()
+                sub_visible = 0
+                for j in range(sub_layout.count()):
+                    sub_item = sub_layout.itemAt(j)
+                    w = sub_item.widget()
+                    if w is not None and w not in hidden_widgets:
+                        item_width += self._widget_required_width(w)
+                        sub_visible += 1
+                if sub_visible > 0:
+                    item_width += (
+                        sub_margins.left()
+                        + sub_margins.right()
+                        + sub_spacing * (sub_visible - 1)
+                    )
+                    visible_items += 1
+                    if seen_spacer:
+                        has_visible_after_spacer = True
+
+            total_width += item_width
+
+        if visible_items > 1:
+            total_width += spacing * (visible_items - 1)
+        if has_visible_after_spacer:
+            total_width += spacing
+
+        return max(0, total_width - visible_items * squeeze_per_item)
+
+    def _update_toolbar_visibility(self):
+        """Hide secondary filter and right-side toolbar buttons when width is insufficient."""
+        if not hasattr(self, "filter_layout") or not hasattr(
+            self, "_middle_filter_widgets"
+        ):
+            return
+
+        available_width = self.width()
+        if self.layout():
+            margins = self.layout().contentsMargins()
+            available_width -= margins.left() + margins.right()
+
+        if available_width <= 0:
+            return
+
+        # Stage 0: all buttons visible
+        hidden = set()
+        if self._calculate_filter_layout_width(hidden) > available_width:
+            # Stage 1: hide mass select .. tag filter (and its trailing separator)
+            hidden.update(self._middle_filter_widgets)
+            if self._calculate_filter_layout_width(hidden) > available_width:
+                # Stage 2: also hide show-folders and sort controls
+                hidden.update(self._right_toolbar_widgets)
+
+        for w in self._middle_filter_widgets:
+            w.setVisible(w not in hidden)
+        for w in self._right_toolbar_widgets:
+            w.setVisible(w not in hidden)
 
     def _update_btn_label(self, btn, label_key, show_text):
         if show_text:

@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.31]
+- **UI / Library**: Added two-stage responsive hiding for filter toolbar buttons when narrowing the window (first hiding Mass Select through Tag Filter, then Folder toggle and Sort controls) to prevent icon overlap.
+
 ## [1.8.30]
 - **UI / Settings**: Fixed player control button visibility checkboxes resetting to all checked when reopening settings after hiding all buttons.
 - **UI / Player**: Adjusted minimum window and player width when hiding player buttons, and reduced minimal mode (`P`) height when all buttons are hidden.
