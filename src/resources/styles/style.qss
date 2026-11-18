@@ -332,15 +332,15 @@ QPushButton#filterBtn:checked {
     font-weight: bold;
 }
 
-/* Metadata Cover Refresh, Open Folder & From Tags Buttons, Translation Popup Buttons */
-QPushButton#refreshCoversBtn, QPushButton#openFolderBtn, QPushButton#fromTagsBtn, QPushButton#searchCoverBtn, QPushButton#pronounceBtn, QPushButton#dictBtn {
+/* Metadata Cover Refresh, Open Folder & From Tags Buttons, Translation Popup Buttons, Reveal Button */
+QPushButton#refreshCoversBtn, QPushButton#openFolderBtn, QPushButton#fromTagsBtn, QPushButton#searchCoverBtn, QPushButton#pronounceBtn, QPushButton#dictBtn, QPushButton#revealBtn {
     background-color: @bg-dark;
     border: 1px solid @border;
     border-radius: 4px;
     padding: 0px;
 }
 
-QPushButton#refreshCoversBtn:hover, QPushButton#openFolderBtn:hover, QPushButton#fromTagsBtn:hover, QPushButton#searchCoverBtn:hover, QPushButton#pronounceBtn:hover, QPushButton#dictBtn:hover {
+QPushButton#refreshCoversBtn:hover, QPushButton#openFolderBtn:hover, QPushButton#fromTagsBtn:hover, QPushButton#searchCoverBtn:hover, QPushButton#pronounceBtn:hover, QPushButton#dictBtn:hover, QPushButton#revealBtn:hover {
     background-color: @accent;
     border-color: @accent;
 }

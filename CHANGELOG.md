@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.33]
+- **UI / Library**: Added a "Reveal Current Audiobook" button to the right of the search bar to quickly clear the search filter and scroll to the currently playing audiobook.
+
 ## [1.8.32]
 - **UI / Statistics**: Added year selector buttons next to the listening activity heatmap to switch between the current rolling year and previous calendar years.
 

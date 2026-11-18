@@ -704,6 +704,18 @@ class LibraryWidget(QWidget):
         self.search_edit.setClearButtonEnabled(True)
         search_layout.addWidget(self.search_edit)
 
+        self.btn_reveal = QPushButton("")
+        self.btn_reveal.setObjectName("revealBtn")
+        self.btn_reveal.setIcon(get_icon("locate"))
+        self.btn_reveal.setIconSize(QSize(20, 20))
+        search_h = self.search_edit.sizeHint().height()
+        if search_h <= 0:
+            search_h = 34
+        self.btn_reveal.setFixedSize(search_h, search_h)
+        self.btn_reveal.setToolTip(tr("menu.reveal_current"))
+        self.btn_reveal.clicked.connect(self.on_reveal_current_clicked)
+        search_layout.addWidget(self.btn_reveal)
+
         layout.addLayout(search_layout)
 
         filter_layout = QHBoxLayout()
@@ -1201,6 +1213,8 @@ class LibraryWidget(QWidget):
             self.btn_show_folders.setIcon(get_icon("folder_cover"))
         if hasattr(self, "btn_tile_view") and self.btn_tile_view:
             self.btn_tile_view.setIcon(get_icon("layout-grid"))
+        if hasattr(self, "btn_reveal") and self.btn_reveal:
+            self.btn_reveal.setIcon(get_icon("locate"))
         if hasattr(self, "btn_sort") and self.btn_sort:
             self.btn_sort.setIcon(
                 get_icon("arrow-up-narrow-wide")
@@ -3002,6 +3016,12 @@ class LibraryWidget(QWidget):
             if found:
                 break
 
+    def on_reveal_current_clicked(self):
+        """Trigger revealing the currently playing audiobook via the main window"""
+        window = self.window()
+        if hasattr(window, "reveal_current_audiobook"):
+            window.reveal_current_audiobook()
+
     def reveal_current_audiobook(self, audiobook_path: str):
         """Clear search filter and scroll to the specified audiobook"""
         # Clear search filter to ensure the audiobook is visible
@@ -3049,6 +3069,8 @@ class LibraryWidget(QWidget):
                     ))
 
     def update_texts(self):
+        if hasattr(self, "btn_reveal"):
+            self.btn_reveal.setToolTip(tr("menu.reveal_current"))
         if hasattr(self, "btn_show_folders"):
             self.btn_show_folders.setToolTip(tr("library.tooltip_show_folders"))
         if hasattr(self, "btn_tile_view"):
