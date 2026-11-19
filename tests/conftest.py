@@ -219,6 +219,19 @@ def cleanup_cover_loaders():
     print("DEBUG TEARDOWN: completed", flush=True)
 
 
+@pytest.fixture(autouse=True, scope="function")
+def isolate_main_user_data(tmp_path, monkeypatch):
+    """Prevent tests that instantiate AudiobookPlayerWindow from reading/writing real user data/settings.ini."""
+    try:
+        import main as main_mod
+        test_data_dir = tmp_path / "app_data"
+        test_data_dir.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(main_mod, "get_data_dir", lambda create=True: test_data_dir)
+        monkeypatch.setattr(main_mod, "get_config_file", lambda: test_data_dir / "settings.ini")
+    except ImportError:
+        pass
+
+
 
 
 

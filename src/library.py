@@ -3042,6 +3042,8 @@ class LibraryWidget(QWidget):
 
             # Scroll list view
             self.tree.scrollToItem(item, QTreeWidget.ScrollHint.PositionAtCenter)
+            if hasattr(self, "delegate") and self.delegate:
+                self.delegate.start_reveal_animation(audiobook_path, tree=self.tree)
 
             # Scroll tile view
             if self.is_tile_view and hasattr(self, "tile_view"):
@@ -3059,6 +3061,7 @@ class LibraryWidget(QWidget):
                                     break
                             if found_rect:
                                 break
+                    self.tile_view.canvas.start_reveal_animation(audiobook_path)
                 if found_rect:
                     QTimer.singleShot(0, lambda r=found_rect: self.tile_view.ensureVisible(
                         r.center().x(),

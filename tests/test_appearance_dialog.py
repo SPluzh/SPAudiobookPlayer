@@ -752,7 +752,8 @@ def test_changing_accent_color_preserves_secondary_bg_and_other_colors(tmp_path)
 
     with patch("main.DatabaseManager") as mock_db_class, \
          patch("main.BassPlayer"), \
-         patch("main.get_base_path", return_value=tmp_path):
+         patch("main.get_base_path", return_value=tmp_path), \
+         patch("main.get_config_file", return_value=settings_file):
 
         mock_db = mock_db_class.return_value
         mock_db.get_audiobook_count.return_value = 0
@@ -826,7 +827,8 @@ def test_cancelling_accent_change_and_direct_apply_accent_preview_preserve_color
 
     with patch("main.DatabaseManager") as mock_db_class, \
          patch("main.BassPlayer"), \
-         patch("main.get_base_path", return_value=tmp_path):
+         patch("main.get_base_path", return_value=tmp_path), \
+         patch("main.get_config_file", return_value=settings_file):
 
         mock_db = mock_db_class.return_value
         mock_db.get_audiobook_count.return_value = 0

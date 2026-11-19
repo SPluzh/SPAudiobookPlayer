@@ -17,6 +17,7 @@ from PyQt6.QtCore import (
     QSize,
     Qt,
     QTimer,
+    QVariantAnimation,
     pyqtSignal,
 )
 from PyQt6.QtGui import (
@@ -45,7 +46,7 @@ from library_utils import (
     draw_library_placeholder,
     get_placeholder_folder_rect,
 )
-from styles import StyleManager
+from styles import StyleManager, draw_reveal_outline
 from translations import tr, trf
 import utils
 
@@ -193,6 +194,44 @@ class MultiLineDelegate(QStyledItemDelegate):
         # UI state for interaction
         self.hovered_index = None
         self.hovered_field = None
+
+        # Reveal animation state
+        self.reveal_path = None
+        self.reveal_progress = 0.0
+        self._reveal_tree = None
+        self._reveal_anim = None
+
+    def start_reveal_animation(self, audiobook_path: str, tree=None) -> None:
+        """Start a pulsing green outline animation for the revealed audiobook."""
+        if tree is not None:
+            self._reveal_tree = tree
+        if self._reveal_anim is not None:
+            self._reveal_anim.stop()
+            self._reveal_anim.deleteLater()
+            self._reveal_anim = None
+
+        self.reveal_path = audiobook_path
+        self.reveal_progress = 0.0
+
+        anim = QVariantAnimation(self)
+        anim.setDuration(1500)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.valueChanged.connect(self._on_reveal_anim_value)
+        anim.finished.connect(self._on_reveal_anim_finished)
+        self._reveal_anim = anim
+        anim.start()
+
+    def _on_reveal_anim_value(self, value) -> None:
+        self.reveal_progress = float(value)
+        if self._reveal_tree is not None and self._reveal_tree.viewport():
+            self._reveal_tree.viewport().update()
+
+    def _on_reveal_anim_finished(self) -> None:
+        self.reveal_path = None
+        self.reveal_progress = 0.0
+        if self._reveal_tree is not None and self._reveal_tree.viewport():
+            self._reveal_tree.viewport().update()
         self.mouse_pos = None
 
         # Narrator icon
@@ -852,15 +891,11 @@ class MultiLineDelegate(QStyledItemDelegate):
 
             painter.restore()
 
-            # 4. Currently Playing Highlight Border
-            if is_playing_this:
-                # Dense green border for active book, enclosing both cover and progress bar
-                _, accent_color = self._get_style("delegate_accent")
-                pen = QPen(accent_color, 8)
-                painter.setPen(pen)
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                
+            # 4. Currently Playing Highlight Border & Reveal Animation
+            is_revealing_this = bool(
+                self.reveal_path and playing_file == self.reveal_path
+            )
+            if is_playing_this or is_revealing_this:
                 has_progress = (progress_percent > 0 or is_started)
                 pb_h = 5
                 if has_progress:
@@ -872,8 +907,26 @@ class MultiLineDelegate(QStyledItemDelegate):
                     )
                 else:
                     highlight_rect = QRectF(icon_rect)
-                    
-                painter.drawRoundedRect(highlight_rect.adjusted(-4, -4, 4, 4), 7, 7)
+
+                border_rect = highlight_rect.adjusted(-4, -4, 4, 4)
+                _, accent_color = self._get_style("delegate_accent")
+
+                if is_playing_this and not is_revealing_this:
+                    # Dense border for active book, enclosing both cover and progress bar
+                    pen = QPen(accent_color, 8)
+                    painter.setPen(pen)
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                    painter.drawRoundedRect(border_rect, 7, 7)
+
+                if is_revealing_this and self.reveal_progress > 0.0:
+                    draw_reveal_outline(
+                        painter,
+                        border_rect,
+                        self.reveal_progress,
+                        radius=7.0,
+                        accent_color=accent_color,
+                    )
 
             # 2. Under-cover Progress Indicator
             if progress_percent > 0 or is_started:

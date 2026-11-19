@@ -1,9 +1,10 @@
+import math
 import re
 from pathlib import Path
 from functools import lru_cache
 from PyQt6.QtWidgets import QLabel
-from PyQt6.QtGui import QColor, QFont
-from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QBrush, QColor, QConicalGradient, QFont, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import QRectF, Qt
 
 # Theme paths
 STYLES_DIR = Path(__file__).parent / "resources" / "styles"
@@ -215,4 +216,111 @@ class StyleManager:
         # Cache it for future use
         StyleManager._property_cache[object_name] = (font, color)
         return font, color
+
+
+def _bright_accent_tint(accent_color: QColor | None, factor: float = 0.78) -> QColor:
+    """Return a bright tint of the theme accent color mixed toward white."""
+    base = accent_color if (accent_color and accent_color.isValid()) else QColor("#018574")
+    return QColor(
+        min(255, base.red() + int((255 - base.red()) * factor)),
+        min(255, base.green() + int((255 - base.green()) * factor)),
+        min(255, base.blue() + int((255 - base.blue()) * factor)),
+    )
+
+
+def _draw_reveal_shimmer(
+    painter: QPainter,
+    rect: QRectF,
+    progress: float,
+    radius: float = 7.0,
+    accent_color: QColor | None = None,
+) -> None:
+    """Draw a running shimmer highlight along the existing cover border."""
+    envelope = math.sin(progress * math.pi)
+    alpha = max(0, min(255, int(230 * envelope)))
+    if alpha <= 0:
+        return
+
+    shimmer_color = _bright_accent_tint(accent_color, 0.78)
+    shimmer_color.setAlpha(alpha)
+    transparent = QColor(shimmer_color.red(), shimmer_color.green(), shimmer_color.blue(), 0)
+
+    # 2 full clockwise revolutions around the border
+    angle = 90.0 - progress * 720.0
+    grad = QConicalGradient(rect.center(), angle)
+    grad.setColorAt(0.00, transparent)
+    grad.setColorAt(0.09, shimmer_color)
+    grad.setColorAt(0.18, transparent)
+    grad.setColorAt(1.00, transparent)
+
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(QBrush(grad), 8.0))
+    painter.drawRoundedRect(rect, radius, radius)
+    painter.restore()
+
+
+def _draw_reveal_snake(
+    painter: QPainter,
+    rect: QRectF,
+    progress: float,
+    radius: float = 7.0,
+    accent_color: QColor | None = None,
+) -> None:
+    """Draw a perimeter stroke-draw ('snake') animation in the border's accent color."""
+    path = QPainterPath()
+    path.addRoundedRect(rect, radius, radius)
+    total_len = path.length()
+    if total_len <= 0:
+        return
+
+    draw_phase_end = 0.85
+    if progress < draw_phase_end:
+        t = progress / draw_phase_end
+        eased = 1.0 - (1.0 - t) ** 2.2
+        drawn_len = total_len * eased
+    else:
+        drawn_len = total_len
+
+    if drawn_len <= 0:
+        return
+
+    stroke_color = QColor(
+        accent_color if (accent_color and accent_color.isValid()) else QColor("#018574")
+    )
+
+    pen_width = 8.0
+    pen = QPen(stroke_color, pen_width)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    if drawn_len < total_len:
+        dash_len = drawn_len / pen_width
+        gap_len = max(1.0, (total_len - drawn_len) / pen_width + 2.0)
+        pen.setStyle(Qt.PenStyle.CustomDashLine)
+        pen.setDashPattern([dash_len, gap_len])
+
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(pen)
+    painter.drawPath(path)
+    painter.restore()
+
+
+def draw_reveal_outline(
+    painter: QPainter,
+    rect: QRectF,
+    progress: float,
+    radius: float = 7.0,
+    accent_color: QColor | None = None,
+    style: str = "snake",
+) -> None:
+    """Draw reveal animation along the existing cover border ('shimmer', 'snake', or 'both')."""
+    if progress <= 0.0 or progress >= 1.0:
+        return
+
+    if style in ("shimmer", "both"):
+        _draw_reveal_shimmer(painter, rect, progress, radius, accent_color)
+    if style in ("snake", "both"):
+        _draw_reveal_snake(painter, rect, progress, radius, accent_color)
 

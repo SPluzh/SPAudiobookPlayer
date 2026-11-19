@@ -343,6 +343,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
         # Enable Drag and Drop
         self.setAcceptDrops(True)
+        self._initial_reveal_done = False
 
         # Auto-check for updates on startup (delayed)
         QTimer.singleShot(3000, self.check_for_updates_auto)
@@ -2544,6 +2545,11 @@ class AudiobookPlayerWindow(QMainWindow):
 
             # Synchronize initial visual state
             self.thumbnail_buttons.update_play_state(self.player.is_playing())
+
+        if not getattr(self, "_initial_reveal_done", False):
+            self._initial_reveal_done = True
+            if self.playback_controller.current_audiobook_path:
+                QTimer.singleShot(0, self.reveal_current_audiobook)
 
     def refresh_audiobook_in_tree(self):
         """Trigger a metadata refresh for the active audiobook's visual representation in the library tree"""

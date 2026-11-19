@@ -20,6 +20,7 @@ from PyQt6.QtCore import (
     QPointF,
     QThread,
     QTimer,
+    QVariantAnimation,
 )
 from PyQt6.QtGui import (
     QIcon,
@@ -51,7 +52,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library_utils import NESTING_COLORS
-from styles import StyleManager
+from styles import StyleManager, draw_reveal_outline
 from translations import tr
 import utils
 
@@ -1574,6 +1575,10 @@ class VirtualTileCanvas(QWidget):
         self.hovered_field = None
         self._context_menu_open = False
 
+        self.reveal_path = None
+        self.reveal_progress = 0.0
+        self._reveal_anim = None
+
         self.padding = 8
         self.play_icon = get_icon("play")
         self.pause_icon = get_icon("pause")
@@ -1918,6 +1923,34 @@ class VirtualTileCanvas(QWidget):
         self.update()
 
     def update_playback_state(self, playing_path, is_paused):
+        self.update()
+
+    def start_reveal_animation(self, audiobook_path: str) -> None:
+        """Start a pulsing green outline animation for the revealed audiobook tile."""
+        if self._reveal_anim is not None:
+            self._reveal_anim.stop()
+            self._reveal_anim.deleteLater()
+            self._reveal_anim = None
+
+        self.reveal_path = audiobook_path
+        self.reveal_progress = 0.0
+
+        anim = QVariantAnimation(self)
+        anim.setDuration(1500)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.valueChanged.connect(self._on_reveal_anim_value)
+        anim.finished.connect(self._on_reveal_anim_finished)
+        self._reveal_anim = anim
+        anim.start()
+
+    def _on_reveal_anim_value(self, value) -> None:
+        self.reveal_progress = float(value)
+        self.update()
+
+    def _on_reveal_anim_finished(self) -> None:
+        self.reveal_path = None
+        self.reveal_progress = 0.0
         self.update()
 
     def update_texts(self):
@@ -3030,16 +3063,10 @@ class VirtualTileCanvas(QWidget):
         pb_y = icon_rect.bottom()
         pb_h = 5
 
-        if is_playing:
-            _, accent_color = StyleManager.get_theme_property("delegate_accent")
-            if not accent_color:
-                accent_color = QColor("#018574")
-            p.save()
-            pen = QPen(accent_color, 8)
-            p.setPen(pen)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-
+        is_revealing = bool(
+            self.reveal_path and book.get("path") == self.reveal_path
+        )
+        if is_playing or is_revealing:
             has_progress = book.get("progress_percent", 0.0) > 0 or is_started
             if has_progress:
                 highlight_rect = QRectF(
@@ -3050,8 +3077,28 @@ class VirtualTileCanvas(QWidget):
                 )
             else:
                 highlight_rect = QRectF(icon_rect)
-            p.drawRoundedRect(highlight_rect.adjusted(-4, -4, 4, 4), 7, 7)
-            p.restore()
+            border_rect = highlight_rect.adjusted(-4, -4, 4, 4)
+            _, accent_color = StyleManager.get_theme_property("delegate_accent")
+            if not accent_color:
+                accent_color = QColor("#018574")
+
+            if is_playing and not is_revealing:
+                p.save()
+                pen = QPen(accent_color, 8)
+                p.setPen(pen)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing)
+                p.drawRoundedRect(border_rect, 7, 7)
+                p.restore()
+
+            if is_revealing and self.reveal_progress > 0.0:
+                draw_reveal_outline(
+                    p,
+                    border_rect,
+                    self.reveal_progress,
+                    radius=7.0,
+                    accent_color=accent_color,
+                )
 
         if is_hovered or is_playing:
             play_rect = self.get_play_button_rect(icon_rect)
