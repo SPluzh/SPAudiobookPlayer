@@ -2,7 +2,51 @@
 from PyQt6.QtWidgets import QPushButton
 from PyQt6.QtCore import QTimer, Qt, QRectF, QSize
 from PyQt6.QtGui import QPainter, QColor, QBrush, QPen, QIcon
+from typing import Optional
 import math
+
+
+def get_accent_color(default: str = "#018574") -> QColor:
+    """Return the theme accent color for button animations, with a fallback."""
+    try:
+        from styles import StyleManager
+        _, accent = StyleManager.get_theme_property("delegate_accent")
+        if accent and accent.isValid():
+            return QColor(accent)
+    except Exception:
+        pass
+    return QColor(default)
+
+
+def draw_indeterminate_bar(
+    painter: QPainter,
+    width: int,
+    height: int,
+    phase: float,
+    color: QColor,
+    track_color: Optional[QColor] = None,
+) -> None:
+    """Draw an indeterminate progress bar along the bottom edge of a button."""
+    if width < 16 or height < 10:
+        return
+
+    bar_height = 3.0
+    margin_x = 4.0
+    track_w = width - margin_x * 2
+    track_y = height - bar_height - 2.0
+    radius = bar_height / 2.0
+
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(track_color if track_color is not None else QColor(255, 255, 255, 40)))
+    painter.drawRoundedRect(QRectF(margin_x, track_y, track_w, bar_height), radius, radius)
+
+    indicator_w = max(12.0, track_w * 0.35)
+    pos_ratio = 0.5 - 0.5 * math.cos(phase * 2.0 * math.pi)
+    indicator_x = margin_x + pos_ratio * (track_w - indicator_w)
+
+    painter.setBrush(QBrush(color))
+    painter.drawRoundedRect(QRectF(indicator_x, track_y, indicator_w, bar_height), radius, radius)
+
 
 class VisualizerButton(QPushButton):
     """
@@ -40,13 +84,7 @@ class VisualizerButton(QPushButton):
         self._loading = loading
         self._loading_phase = 0.0
         if loading:
-            try:
-                from styles import StyleManager
-                _, accent = StyleManager.get_theme_property("delegate_accent")
-                if accent and accent.isValid():
-                    self._loading_color = QColor(accent)
-            except Exception:
-                pass
+            self._loading_color = get_accent_color()
         self.update()
 
     def stop(self):
@@ -163,27 +201,9 @@ class VisualizerButton(QPushButton):
 
     def draw_loading_bar(self, painter: QPainter):
         """Draw an indeterminate progress bar along the bottom edge of the button."""
-        width = self.width()
-        height = self.height()
-        if width < 16 or height < 10:
-            return
-
-        bar_height = 3.0
-        margin_x = 4.0
-        track_w = width - margin_x * 2
-        track_y = height - bar_height - 2.0
-        radius = bar_height / 2.0
-
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(255, 255, 255, 40)))
-        painter.drawRoundedRect(QRectF(margin_x, track_y, track_w, bar_height), radius, radius)
-
-        indicator_w = max(12.0, track_w * 0.35)
-        pos_ratio = 0.5 - 0.5 * math.cos(self._loading_phase * 2.0 * math.pi)
-        indicator_x = margin_x + pos_ratio * (track_w - indicator_w)
-
-        painter.setBrush(QBrush(self._loading_color))
-        painter.drawRoundedRect(QRectF(indicator_x, track_y, indicator_w, bar_height), radius, radius)
+        draw_indeterminate_bar(
+            painter, self.width(), self.height(), self._loading_phase, self._loading_color
+        )
                 
     def draw_spectrum(self, painter):
         # Get FFT data

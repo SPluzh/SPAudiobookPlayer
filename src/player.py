@@ -16,7 +16,7 @@ from translations import tr, trf
 from subtitle_panel import SubtitlePanel
 
 from utils import get_icon, format_time, format_time_short
-from visualizer import VisualizerButton
+from visualizer import VisualizerButton, draw_indeterminate_bar, get_accent_color
 
 
 class PlaybackController:
@@ -720,16 +720,24 @@ class ClickableSlider(QSlider):
 
 
 class TimerButton(QPushButton):
-    """Timer button that displays a blinking clock icon in the top-right corner while active"""
+    """Timer button that displays a bottom bar animation while active"""
 
     def __init__(self, text: str = "", parent: Optional[QWidget] = None):
         super().__init__(text, parent)
         self._timer_running = False
+        self._corner_icon_enabled = False
         self._blink_visible = False
         self._corner_icon = QIcon()
         self._blink_timer = QTimer(self)
         self._blink_timer.setInterval(1000)
         self._blink_timer.timeout.connect(self._on_blink_timeout)
+
+        self._anim_phase = 0.0
+        self._anim_color = QColor("#018574")
+        self._anim_timer = QTimer(self)
+        self._anim_timer.setInterval(1000 // 30)
+        self._anim_timer.timeout.connect(self._on_anim_timeout)
+
         self.toggled.connect(self.set_timer_running)
 
     def set_corner_icon(self, icon: QIcon):
@@ -742,25 +750,52 @@ class TimerButton(QPushButton):
         self._blink_visible = not self._blink_visible
         self.update()
 
+    def _on_anim_timeout(self):
+        """Advance bottom bar animation phase while timer is active"""
+        if self._timer_running and self.isVisible():
+            self._anim_phase = (self._anim_phase + 0.03) % 1.0
+            self.update()
+
     def set_timer_running(self, active: bool):
-        """Start or stop the blinking corner clock icon"""
+        """Start or stop the bottom bar animation (and corner icon if enabled)"""
+        active = bool(active)
         if active == self._timer_running:
             return
         self._timer_running = active
         if active:
-            self._blink_visible = True
-            self._blink_timer.start()
+            if self._corner_icon_enabled:
+                self._blink_visible = True
+                self._blink_timer.start()
+            self._anim_phase = 0.0
+            self._anim_color = get_accent_color()
+            self._anim_timer.start()
         else:
             self._blink_timer.stop()
             self._blink_visible = False
+            self._anim_timer.stop()
+            self._anim_phase = 0.0
         self.update()
 
     def paintEvent(self, event: QPaintEvent):
-        """Draw standard button and blinking clock icon in top-right corner when active"""
+        """Draw standard button and bottom bar animation when active"""
         super().paintEvent(event)
-        if self._timer_running and self._blink_visible and not self._corner_icon.isNull():
-            painter = QPainter(self)
-            self._corner_icon.paint(painter, QRect(self.width() - 12, 2, 10, 10))
+        if not self._timer_running:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        try:
+            if self._corner_icon_enabled and self._blink_visible and not self._corner_icon.isNull():
+                self._corner_icon.paint(painter, QRect(self.width() - 12, 2, 10, 10))
+            draw_indeterminate_bar(
+                painter,
+                self.width(),
+                self.height(),
+                self._anim_phase,
+                self._anim_color,
+                track_color=QColor(45, 45, 45, 220),
+            )
+        finally:
+            painter.end()
 
 
 class BookProgressBar(QProgressBar):

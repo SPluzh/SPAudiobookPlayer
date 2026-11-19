@@ -228,23 +228,48 @@ def test_timer_button_blinking_corner_icon_syncs_with_active_state():
     widget = PlayerWidget()
     try:
         assert not widget.timer_btn._timer_running
+        assert not widget.timer_btn._corner_icon_enabled
         assert not widget.timer_btn._blink_timer.isActive()
 
         widget.set_timer_active(True, text="15m")
         assert widget.timer_btn._timer_running
-        assert widget.timer_btn._blink_timer.isActive()
-        assert widget.timer_btn._blink_visible
-
-        # Render with corner timer icon visible and hidden
-        widget.timer_btn.grab()
-        widget.timer_btn._on_blink_timeout()
+        assert not widget.timer_btn._blink_timer.isActive()
         assert not widget.timer_btn._blink_visible
+
         widget.timer_btn.grab()
 
         widget.set_timer_active(False)
         assert not widget.timer_btn._timer_running
         assert not widget.timer_btn._blink_timer.isActive()
         assert not widget.timer_btn._blink_visible
+    finally:
+        widget.close()
+        widget.deleteLater()
+
+
+def test_timer_button_bottom_bar_animation_syncs_with_active_state():
+    from player import PlayerWidget
+
+    widget = PlayerWidget()
+    widget.show()
+    widget.timer_btn.resize(40, 28)
+    try:
+        assert not widget.timer_btn._anim_timer.isActive()
+        assert widget.timer_btn._anim_phase == 0.0
+
+        widget.set_timer_active(True, text="15m")
+        assert widget.timer_btn._anim_timer.isActive()
+        initial_phase = widget.timer_btn._anim_phase
+
+        widget.timer_btn._on_anim_timeout()
+        assert widget.timer_btn._anim_phase > initial_phase
+
+        pixmap = widget.timer_btn.grab()
+        assert not pixmap.isNull()
+
+        widget.set_timer_active(False)
+        assert not widget.timer_btn._anim_timer.isActive()
+        assert widget.timer_btn._anim_phase == 0.0
     finally:
         widget.close()
         widget.deleteLater()
