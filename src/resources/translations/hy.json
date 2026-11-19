@@ -498,7 +498,9 @@
         "download_error": "Բեռնումը ձախողվեց",
         "apply_error": "Չհաջողվեց կիրառել թարմացումը",
         "error": "Թարմացման սխալ՝ {error}",
-        "manual_download_hint": "Դուք կարող եք ձեռքով ստուգել և ներբեռնել թարմացումները՝ <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "Դուք կարող եք ձեռքով ստուգել և ներբեռնել թարմացումները՝ <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "Հասանելի է նոր տարբերակ, սակայն հավելվածը տեղադրման պանակում գրելու իրավունք չունի։ Խնդրում ենք ձեռքով ներբեռնել թարմացումը GitHub-ից։",
+        "download_github": "Ներբեռնել GitHub-ից"
     },
     "statistics": {
         "title": "Լսելու վիճակագրություն",

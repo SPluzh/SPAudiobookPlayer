@@ -644,9 +644,9 @@ class MetadataEditDialog(QDialog):
                 
                 if not library_root:
                     import configparser
-                    from utils import get_base_path
+                    from utils import get_config_file
                     config = configparser.ConfigParser()
-                    config_file = get_base_path() / "resources" / "settings.ini"
+                    config_file = get_config_file()
                     if config_file.exists():
                         config.read(config_file, encoding='utf-8')
                         library_root = config.get('Paths', 'library_path', fallback='')
@@ -724,9 +724,9 @@ class MetadataEditDialog(QDialog):
                 
                 if not library_root:
                     import configparser
-                    from utils import get_base_path
+                    from utils import get_config_file
                     config = configparser.ConfigParser()
-                    config_file = get_base_path() / "resources" / "settings.ini"
+                    config_file = get_config_file()
                     if config_file.exists():
                         config.read(config_file, encoding='utf-8')
                         library_root = config.get('Paths', 'library_path', fallback='')
@@ -1028,7 +1028,7 @@ class MetadataEditDialog(QDialog):
         import shutil
         import hashlib
         import sqlite3
-        from utils import get_base_path
+        from utils import get_data_dir
         
         # Check if already in covers
         if source_path_or_none:
@@ -1045,7 +1045,7 @@ class MetadataEditDialog(QDialog):
                 pass
 
         audiobook_dir = self.get_audiobook_dir()
-        covers_dir = get_base_path() / "data" / "extracted_covers"
+        covers_dir = get_data_dir() / "extracted_covers"
         covers_dir.mkdir(parents=True, exist_ok=True)
         
         target_dir = audiobook_dir if (audiobook_dir and audiobook_dir.exists() and os.access(audiobook_dir, os.W_OK)) else covers_dir

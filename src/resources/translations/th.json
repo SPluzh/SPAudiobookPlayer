@@ -498,7 +498,9 @@
         "download_error": "ดาวน์โหลดล้มเหลว",
         "apply_error": "ไม่สามารถใช้การอัปเดตได้",
         "error": "ข้อผิดพลาดในการอัปเดต: {error}",
-        "manual_download_hint": "คุณสามารถตรวจสอบและดาวน์โหลดการอัปเดตได้ด้วยตนเอง: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "คุณสามารถตรวจสอบและดาวน์โหลดการอัปเดตได้ด้วยตนเอง: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "มีเวอร์ชันใหม่พร้อมใช้งาน แต่แอปไม่มีสิทธิ์เขียนลงในโฟลเดอร์ที่ติดตั้ง กรุณาดาวน์โหลดและอัปเดตด้วยตนเองจาก GitHub",
+        "download_github": "ดาวน์โหลดจาก GitHub"
     },
     "statistics": {
         "title": "สถิติการฟัง",

@@ -8,13 +8,14 @@ from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QProgressBar, QFrame, QApplication, QTextEdit
 )
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize
-from PyQt6.QtGui import QFont
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QUrl
+from PyQt6.QtGui import QFont, QDesktopServices
 
 from translations import tr, trf
 from updater import (
     check_for_update, UpdateDownloader, apply_update,
     get_app_root, get_current_version, format_size,
+    can_auto_update, get_update_staging_dir, GITHUB_RELEASES_URL,
     UpdateCheckResult
 )
 
@@ -111,6 +112,13 @@ class UpdateDialog(QDialog):
             size_label = QLabel(trf("updater.download_size", 
                                      size=format_size(self.update_info.download_size)))
             layout.addWidget(size_label)
+
+        self.can_write = can_auto_update()
+        if not self.can_write:
+            perm_label = QLabel(tr("updater.no_write_permission"))
+            perm_label.setObjectName("updatePermissionWarning")
+            perm_label.setWordWrap(True)
+            layout.addWidget(perm_label)
         
         # Progress section (hidden initially)
         self.progress_frame = QFrame()
@@ -139,16 +147,28 @@ class UpdateDialog(QDialog):
         
         self.skip_btn = QPushButton(tr("updater.skip"))
         self.skip_btn.clicked.connect(self.reject)
-        self.skip_btn.hide()  # Hidden initially to remove the "Later" option
+        if self.can_write:
+            self.skip_btn.hide()  # Hidden initially to remove the "Later" option
+        else:
+            self.skip_btn.setText(tr("updater.close"))
         btn_layout.addWidget(self.skip_btn)
         
-        self.update_btn = QPushButton(tr("updater.update_now"))
+        if self.can_write:
+            self.update_btn = QPushButton(tr("updater.update_now"))
+            self.update_btn.clicked.connect(self.start_download)
+        else:
+            self.update_btn = QPushButton(tr("updater.download_github"))
+            self.update_btn.clicked.connect(self.open_github_releases)
         self.update_btn.setDefault(True)
         self.update_btn.setObjectName("updateButton")
-        self.update_btn.clicked.connect(self.start_download)
         btn_layout.addWidget(self.update_btn)
         
         layout.addLayout(btn_layout)
+
+    def open_github_releases(self):
+        """Open the GitHub releases page in the default browser."""
+        QDesktopServices.openUrl(QUrl(GITHUB_RELEASES_URL))
+        self.accept()
     
     def start_download(self):
         """Start downloading the update"""
@@ -162,9 +182,8 @@ class UpdateDialog(QDialog):
         self.progress_frame.show()
         self.progress_label.setText(tr("updater.starting_download"))
         
-        # Download to app root temp location
-        app_root = get_app_root()
-        zip_path = app_root / "_update_download.zip"
+        # Download to writable data/_update staging directory
+        zip_path = get_update_staging_dir() / "_update_download.zip"
         
         self.download_thread = UpdateDownloadThread(
             self.update_info.download_url, zip_path

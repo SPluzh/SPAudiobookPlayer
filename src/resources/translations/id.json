@@ -498,7 +498,9 @@
         "download_error": "Unduhan gagal",
         "apply_error": "Gagal menerapkan pembaruan",
         "error": "Kesalahan pembaruan: {error}",
-        "manual_download_hint": "Anda dapat memeriksa dan mengunduh pembaruan secara manual: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "Anda dapat memeriksa dan mengunduh pembaruan secara manual: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "Versi baru tersedia, tetapi aplikasi tidak memiliki izin tulis ke folder instalasi. Silakan unduh dan pasang pembaruan secara manual dari GitHub.",
+        "download_github": "Unduh dari GitHub"
     },
     "statistics": {
         "title": "Statistik Mendengarkan",

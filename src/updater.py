@@ -18,10 +18,13 @@ import urllib.error
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
+from utils import get_app_root, get_data_dir, is_dir_writable
+
 
 # GitHub repository info
 GITHUB_REPO = "SPluzh/SPAudiobookPlayer"
 GITHUB_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 
 # Fallback: check raw version file (public branch)
 GITHUB_RAW_VERSION_URL = (
@@ -72,13 +75,17 @@ def _get_github_token() -> str:
     return token
 
 
-def get_app_root() -> Path:
-    """Get the application root directory (works in both dev and frozen modes)"""
-    if getattr(sys, 'frozen', False):
-        # PyInstaller one-dir mode: exe is at root level
-        return Path(sys.executable).parent
-    # Dev mode
-    return Path(__file__).parent
+def can_auto_update(app_root: Path = None) -> bool:
+    """Return True if the application directory is writable for in-place updates."""
+    target = Path(app_root) if app_root is not None else get_app_root()
+    return is_dir_writable(target)
+
+
+def get_update_staging_dir() -> Path:
+    """Return the writable staging directory inside data/ for update downloads and scripts."""
+    staging = get_data_dir(create=True) / "_update"
+    staging.mkdir(parents=True, exist_ok=True)
+    return staging
 
 
 def get_current_version() -> str:
@@ -400,47 +407,42 @@ def extract_update(zip_path: Path, extract_dir: Path) -> bool:
         return False
 
 
-def generate_update_script(app_root: Path, update_source: Path, exe_name: str) -> Path:
+def generate_update_script(
+    app_root: Path,
+    update_source: Path,
+    exe_name: str,
+    staging_dir: Path = None,
+) -> Path:
     """
-    Generate a bat script that:
+    Generate a bat script in the staging directory that:
     1. Waits for the app to close
-    2. Copies new files over old ones (preserving data/ and settings.ini)
-    3. Cleans up temp files
-    4. Restarts the app
-    
+    2. Migrates legacy resources/settings.ini -> data/settings.ini if needed
+    3. Clean-mirrors _internal/ (deleting obsolete files, preserving _internal/data)
+    4. Updates root-level files (e.g. the main exe) without touching user folders
+    5. Cleans up staging files and restarts the app
+
     Returns the path to the generated script.
     """
-    script_path = app_root / "_apply_update.bat"
-    
-    # Build exclusion list for xcopy
-    # We use robocopy instead of xcopy for better control
-    exclude_dirs = "data"
-    exclude_files = "settings.ini"
-    
-    # Find the actual content directory inside the extracted zip
-    # The zip might contain a top-level folder like "SP Audiobook Player/"
-    # or the files might be at the root level
-    content_check = f'''
-@echo off
+    staging = Path(staging_dir) if staging_dir is not None else Path(update_source).parent
+    staging.mkdir(parents=True, exist_ok=True)
+    script_path = staging / "_apply_update.bat"
+
+    content_check = f'''@echo off
 chcp 65001 >nul 2>&1
 setlocal ENABLEDELAYEDEXPANSION
 
-echo ============================================
-echo   SP Audiobook Player - Applying Update
-echo ============================================
-echo.
-
 set "APP_ROOT={app_root}"
+set "STAGING_DIR={staging}"
 set "UPDATE_SOURCE={update_source}"
 set "EXE_NAME={exe_name}"
-set "PID_FILE=%APP_ROOT%\\_update_pid.txt"
+set "PID_FILE=%STAGING_DIR%\\_update_pid.txt"
+set "LOG_FILE=%STAGING_DIR%\\update.log"
+
+echo [%DATE% %TIME%] Starting update > "!LOG_FILE!"
 
 REM --- Wait for the application to close ---
-echo Waiting for application to close...
-
 if exist "!PID_FILE!" (
     set /p APP_PID=<"!PID_FILE!"
-    echo   Waiting for PID: !APP_PID!
     :wait_loop
     tasklist /FI "PID eq !APP_PID!" 2>nul | find /i "!APP_PID!" >nul
     if not errorlevel 1 (
@@ -449,7 +451,6 @@ if exist "!PID_FILE!" (
     )
     del /f /q "!PID_FILE!" >nul 2>&1
 ) else (
-    REM Fallback: wait by exe name
     :wait_name_loop
     tasklist /FI "IMAGENAME eq !EXE_NAME!" 2>nul | find /i "!EXE_NAME!" >nul
     if not errorlevel 1 (
@@ -458,14 +459,10 @@ if exist "!PID_FILE!" (
     )
 )
 
-echo Application closed. Applying update...
 timeout /t 1 /nobreak >nul
 
 REM --- Find the content directory ---
-REM The zip might have a single top-level folder or files at root
 set "CONTENT_DIR=!UPDATE_SOURCE!"
-
-REM Check if there's a single subfolder (common with GitHub releases)
 set "SUBFOLDER_COUNT=0"
 set "LAST_SUBFOLDER="
 for /d %%D in ("!UPDATE_SOURCE!\\*") do (
@@ -473,59 +470,49 @@ for /d %%D in ("!UPDATE_SOURCE!\\*") do (
     set "LAST_SUBFOLDER=%%D"
 )
 
-REM If exactly one subfolder and no files at root, use it as content
 set "FILE_COUNT=0"
 for %%F in ("!UPDATE_SOURCE!\\*.*") do set /a FILE_COUNT+=1
 
 if !SUBFOLDER_COUNT! EQU 1 if !FILE_COUNT! EQU 0 (
     set "CONTENT_DIR=!LAST_SUBFOLDER!"
-    echo   Using subfolder: !CONTENT_DIR!
 )
 
-echo   Source: !CONTENT_DIR!
-echo   Target: !APP_ROOT!
+echo Source: !CONTENT_DIR! >> "!LOG_FILE!"
+echo Target: !APP_ROOT! >> "!LOG_FILE!"
 
-REM --- Copy files using robocopy ---
-REM /E = recursive, /IS = include same files, /IT = include tweaked
-REM /XD = exclude directories, /XF = exclude files
-REM /NFL /NDL /NJH /NJS = minimal logging
-echo.
-echo Copying files...
+REM --- Safety migration of legacy resources/settings.ini before mirroring _internal ---
+if not exist "!APP_ROOT!\\_internal\\data\\settings.ini" if exist "!APP_ROOT!\\_internal\\resources\\settings.ini" (
+    if not exist "!APP_ROOT!\\_internal\\data" mkdir "!APP_ROOT!\\_internal\\data" >nul 2>&1
+    move /y "!APP_ROOT!\\_internal\\resources\\settings.ini" "!APP_ROOT!\\_internal\\data\\settings.ini" >nul 2>&1
+)
 
-robocopy "!CONTENT_DIR!" "!APP_ROOT!" /E /IS /IT /XD data /XF settings.ini /NFL /NDL /NJH /NJS /R:3 /W:1
+REM --- Clean-mirror _internal/ while preserving data/ ---
+if exist "!CONTENT_DIR!\\_internal" (
+    robocopy "!CONTENT_DIR!\\_internal" "!APP_ROOT!\\_internal" /MIR /IS /IT /XD "!APP_ROOT!\\_internal\\data" /NFL /NDL /NJH /NJS /R:3 /W:1 >> "!LOG_FILE!" 2>&1
+    if !ERRORLEVEL! GEQ 8 (
+        echo [ERROR] robocopy _internal failed with code !ERRORLEVEL! >> "!LOG_FILE!"
+        exit /b 1
+    )
+)
 
-REM Robocopy exit codes: 0-7 are success, 8+ are errors
+REM --- Update root-level files (exe) without deleting user folders ---
+robocopy "!CONTENT_DIR!" "!APP_ROOT!" /LEV:1 /IS /IT /NFL /NDL /NJH /NJS /R:3 /W:1 >> "!LOG_FILE!" 2>&1
 if !ERRORLEVEL! GEQ 8 (
-    echo.
-    echo [ERROR] Failed to copy files! Error code: !ERRORLEVEL!
-    echo The application may need to be reinstalled.
-    REM pause removed for invisible mode
+    echo [ERROR] robocopy root failed with code !ERRORLEVEL! >> "!LOG_FILE!"
     exit /b 1
 )
 
-echo Files copied successfully!
-
 REM --- Cleanup ---
-echo Cleaning up temporary files...
 rmdir /s /q "!UPDATE_SOURCE!" >nul 2>&1
-
-REM Remove the downloaded zip if still present
-if exist "!APP_ROOT!\\_update_download.zip" del /f /q "!APP_ROOT!\\_update_download.zip" >nul 2>&1
-
-echo.
-echo ============================================
-echo   Update applied successfully!
-echo ============================================
-echo.
+if exist "!STAGING_DIR!\\_update_download.zip" del /f /q "!STAGING_DIR!\\_update_download.zip" >nul 2>&1
 
 REM --- Restart the application ---
-echo Restarting application...
 start "" "!APP_ROOT!\\!EXE_NAME!"
 
-REM --- Self-delete this script ---
-(goto) 2>nul & del "%~f0"
+REM --- Self-delete script and staging dir (%STAGING_DIR% expands before goto ends setlocal) ---
+(goto) 2>nul & del /f /q "%~f0" >nul 2>&1 & rmdir /s /q "%STAGING_DIR%" >nul 2>&1
 '''
-    
+
     script_path.write_text(content_check, encoding='utf-8')
     return script_path
 
@@ -533,51 +520,48 @@ REM --- Self-delete this script ---
 def apply_update(zip_path: Path, progress_callback=None) -> bool:
     """
     Apply a downloaded update:
-    1. Extract zip to temp dir
-    2. Generate update bat script
+    1. Extract zip to data/_update/extracted
+    2. Generate update bat script in data/_update/
     3. Write PID file for the script to wait on
-    4. Launch bat script
+    4. Launch bat script from %TEMP% so _internal/ is not locked
     5. Signal the app to close
-    
-    Returns True if the update process was started successfully.
     """
     app_root = get_app_root()
-    update_dir = app_root / "_update_temp"
-    
+    if not can_auto_update(app_root):
+        return False
+
+    staging_dir = get_update_staging_dir()
+    update_dir = staging_dir / "extracted"
+
     if progress_callback:
         progress_callback(status="extracting")
-    
-    # Extract
+
     if not extract_update(zip_path, update_dir):
         return False
-    
+
     if progress_callback:
         progress_callback(status="preparing")
-    
-    # Determine exe name
+
     if getattr(sys, 'frozen', False):
         exe_name = Path(sys.executable).name
     else:
         exe_name = "SP Audiobook Player.exe"
-    
-    # Write PID file so the update script knows what to wait for
-    pid_file = app_root / "_update_pid.txt"
+
+    pid_file = staging_dir / "_update_pid.txt"
     pid_file.write_text(str(os.getpid()), encoding='utf-8')
-    
-    # Generate and launch update script
-    script_path = generate_update_script(app_root, update_dir, exe_name)
-    
+
+    script_path = generate_update_script(app_root, update_dir, exe_name, staging_dir=staging_dir)
+
     if progress_callback:
         progress_callback(status="launching")
-    
-    # Launch the update script invisibly (no console window)
-    # 0x08000000 is CREATE_NO_WINDOW
+
+    # 0x08000000 is CREATE_NO_WINDOW; run from temp dir so app_root/_internal is not locked
     subprocess.Popen(
         ['cmd', '/c', str(script_path)],
         creationflags=0x08000000,
-        cwd=str(app_root)
+        cwd=tempfile.gettempdir()
     )
-    
+
     return True
 
 

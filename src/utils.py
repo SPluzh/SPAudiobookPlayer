@@ -1,6 +1,8 @@
 import sys
 import os
 import io
+import shutil
+import tempfile
 from pathlib import Path
 from functools import lru_cache
 from typing import Optional, Union
@@ -8,6 +10,10 @@ from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon, QPixmap, QPainter
 from translations import tr, trf
+
+APP_NAME = "SP Audiobook Player"
+_PORTABLE_MODE_CACHE: Optional[bool] = None
+
 
 def get_base_path():
     """Return the base path for application resources (handles frozen exe and dev modes)"""
@@ -26,6 +32,96 @@ def get_app_root() -> Path:
     if getattr(sys, 'frozen', False):
         return Path(sys.executable).parent
     return Path(__file__).parent.parent
+
+
+def is_dir_writable(path: Path) -> bool:
+    """Test whether a directory is actually writable by creating and removing a temp file."""
+    try:
+        target = Path(path)
+        while not target.exists():
+            parent = target.parent
+            if parent == target:
+                return False
+            target = parent
+        if not target.is_dir():
+            return False
+        fd, tmp_name = tempfile.mkstemp(prefix=".sp_write_test_", dir=str(target))
+        os.close(fd)
+        os.unlink(tmp_name)
+        return True
+    except Exception:
+        return False
+
+
+def reset_storage_mode_cache():
+    """Reset cached portable-mode detection (primarily for tests)."""
+    global _PORTABLE_MODE_CACHE
+    _PORTABLE_MODE_CACHE = None
+
+
+def is_portable_mode() -> bool:
+    """Return True if user data can be written inside the application directory (portable mode)."""
+    global _PORTABLE_MODE_CACHE
+    if _PORTABLE_MODE_CACHE is not None:
+        return _PORTABLE_MODE_CACHE
+
+    base = get_base_path()
+    data_dir = base / "data"
+    probe_dir = data_dir if data_dir.exists() else base
+    _PORTABLE_MODE_CACHE = is_dir_writable(probe_dir)
+    return _PORTABLE_MODE_CACHE
+
+
+def get_user_data_root() -> Path:
+    """
+    Return the root directory for writable user data.
+    In portable mode this is ``get_base_path()``; when installed in a read-only
+    location (e.g. Program Files) this falls back to ``%LOCALAPPDATA%\\SP Audiobook Player``.
+    """
+    if is_portable_mode():
+        return get_base_path()
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return Path(local_app_data) / APP_NAME
+    return Path.home() / "AppData" / "Local" / APP_NAME
+
+
+def get_data_dir(create: bool = True) -> Path:
+    """Return the writable ``data`` directory and optionally create it."""
+    data_dir = get_user_data_root() / "data"
+    if create:
+        data_dir.mkdir(parents=True, exist_ok=True)
+    return data_dir
+
+
+def get_config_file() -> Path:
+    """Return the path to ``settings.ini`` inside the writable ``data`` directory."""
+    return get_data_dir(create=True) / "settings.ini"
+
+
+def migrate_legacy_settings() -> Optional[Path]:
+    """
+    Migrate legacy ``resources/settings.ini`` to ``data/settings.ini`` if needed.
+    Moves the file in portable mode and copies it in read-only (e.g. Program Files) mode.
+    Never overwrites an existing ``data/settings.ini``.
+    """
+    target = get_data_dir(create=True) / "settings.ini"
+    if target.exists():
+        return target
+
+    legacy = get_base_path() / "resources" / "settings.ini"
+    if not legacy.exists():
+        return None
+
+    try:
+        if is_portable_mode() and is_dir_writable(legacy.parent):
+            shutil.move(str(legacy), str(target))
+        else:
+            shutil.copy2(str(legacy), str(target))
+        return target
+    except Exception as e:
+        print(f"Failed to migrate legacy settings.ini: {e}")
+        return None
 
 
 def to_portable_path(
@@ -93,7 +189,7 @@ def resolve_cover_path(path_str: Optional[str], book_root: Optional[str] = None)
     Resolve a stored cover path (cached or original) to an absolute Path.
     Supports:
     - absolute paths (legacy)
-    - paths relative to ``get_base_path()`` (e.g. ``data/extracted_covers/...``)
+    - paths relative to ``get_user_data_root()`` or ``get_base_path()`` (e.g. ``data/extracted_covers/...``)
     - paths relative to ``book_root`` (e.g. ``Author/Book/cover.jpg``)
     """
     if not path_str:
@@ -104,6 +200,10 @@ def resolve_cover_path(path_str: Optional[str], book_root: Optional[str] = None)
     p = Path(raw)
     if p.is_absolute():
         return Path(os.path.normpath(raw))
+
+    cand_user = Path(os.path.normpath(str(get_user_data_root() / p)))
+    if cand_user.exists():
+        return cand_user
 
     cand_base = Path(os.path.normpath(str(get_base_path() / p)))
     if cand_base.exists():
@@ -117,6 +217,8 @@ def resolve_cover_path(path_str: Optional[str], book_root: Optional[str] = None)
         if not raw.replace("\\", "/").startswith(("data/", "resources/")):
             return cand_book
 
+    if raw.replace("\\", "/").startswith("data/"):
+        return cand_user
     return cand_base
 
 

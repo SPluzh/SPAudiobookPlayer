@@ -498,7 +498,9 @@
         "download_error": "فشل التنزيل",
         "apply_error": "فشل تطبيق التحديث",
         "error": "خطأ في التحديث: {error}",
-        "manual_download_hint": "يمكنك التحقق من التحديثات وتنزيلها يدويًا: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "يمكنك التحقق من التحديثات وتنزيلها يدويًا: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "يتوفر إصدار جديد، ولكن لا يمتلك التطبيق إذن الكتابة في مجلد التثبيت. يرجى تنزيل التحديث وتثبيته يدويًا من GitHub.",
+        "download_github": "التنزيل من GitHub"
     },
     "statistics": {
         "title": "إحصائيات الاستماع",

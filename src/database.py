@@ -280,8 +280,8 @@ def init_database(db_file: Path, log_func: Callable[[str], None] = print):
             c.execute("SELECT COUNT(*) FROM audiobooks WHERE root_path IS NULL OR root_path = ''")
             row = c.fetchone()
             if row and row[0] > 0:
-                from utils import get_base_path
-                settings_file = get_base_path() / "resources" / "settings.ini"
+                from utils import get_config_file
+                settings_file = get_config_file()
                 fallback_root = ""
                 if settings_file.exists():
                     import configparser
@@ -445,8 +445,8 @@ def init_database(db_file: Path, log_func: Callable[[str], None] = print):
 
         # Migration: normalize legacy absolute cached cover paths inside data/extracted_covers to portable relative paths
         try:
-            from utils import get_base_path
-            base_dir = get_base_path()
+            from utils import get_user_data_root
+            base_dir = get_user_data_root()
 
             def _to_portable_cached_cover(raw_path: Optional[str]) -> Optional[str]:
                 if not raw_path:
@@ -1502,13 +1502,12 @@ class DatabaseManager:
                 WHERE audiobook_id = ?
             ''', (audiobook_id,))
             rows = cursor.fetchall()
-            from utils import get_base_path, resolve_portable_path
-            base_dir = get_base_path()
+            from utils import resolve_cover_path
             return [
                 {
                     'id': r[0],
                     'original_path': r[1],
-                    'cached_path': str(resolve_portable_path(r[2], base_dir)) if r[2] else r[2],
+                    'cached_path': str(resolve_cover_path(r[2])) if r[2] else r[2],
                     'is_selected': bool(r[3]),
                     'source_type': r[4]
                 }

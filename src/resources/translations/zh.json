@@ -498,7 +498,9 @@
         "download_error": "下载失败",
         "apply_error": "应用更新失败",
         "error": "更新错误：{error}",
-        "manual_download_hint": "您可以手动检查并下载更新：<a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "您可以手动检查并下载更新：<a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "有新版本可用，但应用程序没有安装目录的写入权限。请从 GitHub 手动下载并安装更新。",
+        "download_github": "从 GitHub 下载"
     },
     "statistics": {
         "title": "收听统计",

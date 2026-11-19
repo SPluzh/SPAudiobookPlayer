@@ -517,7 +517,9 @@
         "download_error": "Download failed",
         "apply_error": "Failed to apply update",
         "error": "Update error: {error}",
-        "manual_download_hint": "You can check and download updates manually: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "You can check and download updates manually: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "A new version is available, but the application does not have write permission to its installation folder. Please download and install the update manually from GitHub.",
+        "download_github": "Download from GitHub"
     },
     "statistics": {
         "title": "Listening Statistics",

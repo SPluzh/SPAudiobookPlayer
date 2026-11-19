@@ -84,6 +84,10 @@ from translations import (
 from utils import (
     get_base_path,
     get_app_root,
+    get_user_data_root,
+    get_data_dir,
+    get_config_file,
+    migrate_legacy_settings,
     to_portable_path,
     resolve_portable_path,
     find_relocated_drive,
@@ -141,15 +145,11 @@ class AudiobookPlayerWindow(QMainWindow):
         # Filesystem path orchestration
         self.script_dir = get_base_path()
         self.config_dir = self.script_dir / "resources"
-        self.data_dir = self.script_dir / "data"
+        self.data_dir = get_data_dir()
 
-        self.config_file = self.config_dir / "settings.ini"
+        self.config_file = get_config_file()
         self.db_file = self.data_dir / "audiobooks.db"
         self.icons_dir = self.config_dir / "icons"
-
-        # Ensure requisite directories exist for persistent storage
-        self.config_dir.mkdir(exist_ok=True)
-        self.data_dir.mkdir(exist_ok=True)
 
         # Auto-rewind state tracking
         self.single_instance_manager: Optional[SingleInstanceManager] = None
@@ -1238,7 +1238,7 @@ class AudiobookPlayerWindow(QMainWindow):
         )
         self.covers_dir = Path(covers_dir_str)
         if not self.covers_dir.is_absolute():
-            self.covers_dir = self.script_dir / self.covers_dir
+            self.covers_dir = get_user_data_root() / self.covers_dir
 
         self.default_cover_file = config.get(
             "Paths", "default_cover_file", fallback="resources/icons/default_cover.png"
@@ -3804,8 +3804,7 @@ def _append_to_crash_log(category: str, err_msg: str, max_size_bytes: int = 1024
     """Appends an error entry to data/crash.log with size-based log rotation."""
     import datetime
     try:
-        log_dir = get_base_path() / "data"
-        log_dir.mkdir(exist_ok=True)
+        log_dir = get_data_dir()
         log_file = log_dir / "crash.log"
 
         if log_file.exists() and log_file.stat().st_size > max_size_bytes:
@@ -3823,6 +3822,15 @@ def _append_to_crash_log(category: str, err_msg: str, max_size_bytes: int = 1024
             f.write("=" * 80 + "\n")
     except Exception as log_err:
         print(f"Failed to write crash log: {log_err}", file=sys.stderr)
+        try:
+            import tempfile
+            fallback_log = Path(tempfile.gettempdir()) / "SPAudiobookPlayer_crash.log"
+            with open(fallback_log, "a", encoding="utf-8") as f:
+                f.write(f"\n[{datetime.datetime.now().isoformat()}] {category}:\n")
+                f.write(err_msg if err_msg.endswith("\n") else err_msg + "\n")
+                f.write("=" * 80 + "\n")
+        except Exception:
+            pass
 
 
 def _setup_crash_guards() -> Optional[object]:
@@ -3834,8 +3842,7 @@ def _setup_crash_guards() -> Optional[object]:
     # 1. Native crash handler (SIGSEGV, SIGFPE, SIGABRT, Windows Access Violation)
     native_log_fp = None
     try:
-        log_dir = get_base_path() / "data"
-        log_dir.mkdir(exist_ok=True)
+        log_dir = get_data_dir()
         native_log = log_dir / "native_crash.log"
         if native_log.exists() and native_log.stat().st_size > 1024 * 1024:
             backup_native = log_dir / "native_crash.log.old"
@@ -3898,6 +3905,7 @@ def main():
     """Application entry point: initializes the Qt application context, registers native event filters, and launches the main window"""
     import traceback
 
+    migrate_legacy_settings()
     native_log_fp = _setup_crash_guards()
 
     try:
@@ -3915,8 +3923,7 @@ def main():
         app.setStyle("Fusion")
         # Load theme from settings
         config = configparser.ConfigParser()
-        config_dir = get_base_path() / "resources"
-        config_file = config_dir / "settings.ini"
+        config_file = get_config_file()
         current_theme = "dark"
         accent_color = ""
         window_color = ""
@@ -3985,12 +3992,28 @@ def main():
 
         sys.exit(app.exec())
     except Exception as e:
+        tb_str = traceback.format_exc()
         print("\n" + "=" * 50)
         print("CRITICAL STARTUP ERROR:")
         print("=" * 50)
-        traceback.print_exc()
+        print(tb_str)
         print("=" * 50)
-        input("\nPress Enter to exit...")
+        _append_to_crash_log("Critical Startup Error", tb_str)
+
+        if sys.stdin is not None and getattr(sys.stdin, "isatty", lambda: False)():
+            try:
+                input("\nPress Enter to exit...")
+            except RuntimeError:
+                pass
+        else:
+            err_text = f"SP Audiobook Player failed to start:\n\n{e}\n\nDetails were saved to crash.log."
+            try:
+                if QApplication.instance() is not None:
+                    QMessageBox.critical(None, "SP Audiobook Player - Startup Error", err_text)
+                elif sys.platform == "win32":
+                    ctypes.windll.user32.MessageBoxW(0, err_text, "SP Audiobook Player - Startup Error", 0x10)
+            except Exception:
+                pass
         sys.exit(1)
 
 

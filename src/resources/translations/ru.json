@@ -517,7 +517,9 @@
         "download_error": "Ошибка загрузки",
         "apply_error": "Не удалось применить обновление",
         "error": "Ошибка обновления: {error}",
-        "manual_download_hint": "Вы можете проверить и скачать обновления вручную: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "Вы можете проверить и скачать обновления вручную: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "Вышла новая версия, но у приложения нет прав на перезапись файлов в папке установки. Пожалуйста, скачайте обновление вручную с GitHub.",
+        "download_github": "Скачать с GitHub"
     },
     "statistics": {
         "title": "Статистика прослушивания",

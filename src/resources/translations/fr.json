@@ -498,7 +498,9 @@
         "download_error": "Échec du téléchargement",
         "apply_error": "Échec de l'application de la mise à jour",
         "error": "Erreur de mise à jour : {error}",
-        "manual_download_hint": "Vous pouvez vérifier et télécharger les mises à jour manuellement: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "Vous pouvez vérifier et télécharger les mises à jour manuellement: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "Une nouvelle version est disponible, mais l'application ne dispose pas des droits d'écriture dans le dossier d'installation. Veuillez télécharger et installer la mise à jour manuellement depuis GitHub.",
+        "download_github": "Télécharger depuis GitHub"
     },
     "statistics": {
         "title": "Statistiques d'écoute",

@@ -14,7 +14,7 @@ from urllib.parse import urlparse, unquote
 
 from database import init_database
 from lang_detector import detect as detect_language
-from utils import get_base_path, get_app_root, to_portable_path, resolve_portable_path
+from utils import get_base_path, get_app_root, get_user_data_root, get_config_file, to_portable_path, resolve_portable_path
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import Qt
 
@@ -82,10 +82,13 @@ class AudiobookScanner:
     def __init__(self, config_file='settings.ini'):
         """Initialize scanner and load configurations"""
         self.script_dir = get_base_path()
+        self.user_data_root = get_user_data_root()
         
         config_path = Path(config_file)
         if config_path.is_absolute():
             self.config_file = config_path
+        elif config_file == 'settings.ini':
+            self.config_file = get_config_file()
         else:
             self.config_file = self.script_dir / 'resources' / config_file
         
@@ -96,12 +99,12 @@ class AudiobookScanner:
         db_path_str = self.config.get('Paths', 'database', fallback='data/audiobooks.db')
         self.db_file = Path(db_path_str)
         if not self.db_file.is_absolute():
-            self.db_file = self.script_dir / self.db_file
+            self.db_file = self.user_data_root / self.db_file
         
         covers_dir_str = self.config.get('Paths', 'covers_dir', fallback='data/extracted_covers')
         self.covers_dir = Path(covers_dir_str)
         if not self.covers_dir.is_absolute():
-            self.covers_dir = self.script_dir / self.covers_dir
+            self.covers_dir = self.user_data_root / self.covers_dir
         
         # Load translations
         self._load_translations()
@@ -126,21 +129,21 @@ class AudiobookScanner:
         else:
             self._log_warn(self.tr("scanner.ffprobe_not_found"))
         
-        self.covers_dir.mkdir(exist_ok=True)
+        self.covers_dir.mkdir(parents=True, exist_ok=True)
         self._print_settings_summary()
         self._init_database()
 
     def _to_portable_cover(self, cover_path) -> str:
-        """Convert a cached cover path inside script_dir to a portable relative path."""
+        """Convert a cached cover path inside user_data_root to a portable relative path."""
         if not cover_path:
             return ""
-        return to_portable_path(cover_path, self.script_dir, max_parent_levels=0)
+        return to_portable_path(cover_path, self.user_data_root, max_parent_levels=0)
 
     def _resolve_cached_cover(self, cover_path_str) -> Optional[Path]:
-        """Resolve a stored cached cover path (relative to script_dir or absolute) to Path."""
+        """Resolve a stored cached cover path (relative to user_data_root or absolute) to Path."""
         if not cover_path_str:
             return None
-        return resolve_portable_path(cover_path_str, self.script_dir)
+        return resolve_portable_path(cover_path_str, self.user_data_root)
 
     def _load_translations(self):
         """Load translation file based on configuration"""

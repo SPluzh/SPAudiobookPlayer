@@ -1823,3 +1823,11 @@ QTextBrowser#subtitleBrowser {
     line-height: 1.6;
     padding: 10px;
 }
+
+QLabel#updatePermissionWarning {
+    background-color: @bg-dark;
+    color: @status-warning;
+    border: 1px solid @status-warning;
+    border-radius: 4px;
+    padding: 8px 10px;
+}

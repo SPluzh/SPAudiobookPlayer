@@ -498,7 +498,9 @@
         "download_error": "डाउनलोड विफल",
         "apply_error": "अपडेट लागू करने में विफल",
         "error": "अपडेट त्रुटि: {error}",
-        "manual_download_hint": "आप मैन्युअल रूप से अपडेट की जांच कर सकते हैं और डाउनलोड कर सकते हैं: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "आप मैन्युअल रूप से अपडेट की जांच कर सकते हैं और डाउनलोड कर सकते हैं: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "नया संस्करण उपलब्ध है, लेकिन एप्लिकेशन के पास इंस्टॉलेशन फ़ोल्डर में लिखने की अनुमति नहीं है। कृपया GitHub से अपडेट मैन्युअल रूप से डाउनलोड करें।",
+        "download_github": "GitHub से डाउनलोड करें"
     },
     "statistics": {
         "title": "सुनने के आँकड़े",

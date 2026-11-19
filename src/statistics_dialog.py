@@ -987,11 +987,10 @@ class StatisticsDialog(QDialog):
         cover_path = book.get('cached_cover_path') or book.get('cover_path')
         icon = None
         if cover_path:
-            p = Path(cover_path)
-            # Try absolute or relative to script dir
-            if not p.is_absolute():
-                p = get_base_path() / p
-            icon = load_icon(p, 150, force_square=True)
+            from utils import resolve_cover_path
+            p = resolve_cover_path(cover_path)
+            if p:
+                icon = load_icon(p, 150, force_square=True)
             
         if icon:
             cover_label.setPixmap(icon)

@@ -498,7 +498,9 @@
         "download_error": "ダウンロードに失敗しました",
         "apply_error": "アップデートの適用に失敗しました",
         "error": "更新エラー: {error}",
-        "manual_download_hint": "手動でアップデートを確認してダウンロードできます: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>"
+        "manual_download_hint": "手動でアップデートを確認してダウンロードできます: <a href='https://github.com/SPluzh/SPAudiobookPlayer/releases'>GitHub Releases</a>",
+        "no_write_permission": "新しいバージョンが利用可能ですが、インストール先フォルダーへの書き込み権限がありません。GitHub から手動でダウンロードして更新してください。",
+        "download_github": "GitHub からダウンロード"
     },
     "statistics": {
         "title": "リスニング統計",
