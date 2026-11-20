@@ -1381,6 +1381,13 @@ class CoverLoader(QThread):
         self._requested.add(key)
         self._queue.put(key)
 
+    def clear_requested(self, path=None):
+        """Clear tracked cover load requests (all or for a specific path)."""
+        if path is None:
+            self._requested.clear()
+        else:
+            self._requested = {k for k in self._requested if k[0] != path}
+
     def stop(self):
         self._running = False
         try:
@@ -1958,6 +1965,16 @@ class VirtualTileCanvas(QWidget):
         self.update_layout()
         self.update()
 
+    def clear_cover_cache(self, path=None):
+        """Clear cached tile cover pixmaps and loader requests (all or for a specific path)."""
+        if path is None:
+            self.cover_cache.clear()
+            self.cover_loader.clear_requested()
+        else:
+            for k in [k for k in self.cover_cache if k[0] == path]:
+                del self.cover_cache[k]
+            self.cover_loader.clear_requested(path)
+
     def refresh_tile(self, path, cover_changed=None):
         found_book = None
         for block in self.blocks:
@@ -1977,25 +1994,19 @@ class VirtualTileCanvas(QWidget):
             found_book.update(new_data)
             found_book.pop("_height_cache_key", None)
             found_book.pop("_content_height", None)
-            physical_size = int(
-                self.tile_flow_widget.config.get("audiobook_icon_size", 100)
-                * 1.5
-                * self.devicePixelRatioF()
-            )
             new_cover_path = found_book.get("cover_path")
             should_clear_cover = cover_changed
             if should_clear_cover is None:
                 should_clear_cover = (new_cover_path != old_cover_path)
 
-            if should_clear_cover and new_cover_path:
+            if should_clear_cover:
                 from utils import resolve_cover_path
-                cover_p = resolve_cover_path(
-                    new_cover_path,
-                    self.tile_flow_widget.config.get("default_path"),
-                )
-                abs_path_str = str(cover_p) if cover_p else str(new_cover_path)
-                self.cover_loader._requested.discard((abs_path_str, physical_size))
-                self.cover_cache.pop((abs_path_str, physical_size), None)
+                default_root = self.tile_flow_widget.config.get("default_path")
+                for cov_path in (old_cover_path, new_cover_path):
+                    if cov_path:
+                        cover_p = resolve_cover_path(cov_path, default_root)
+                        abs_path_str = str(cover_p) if cover_p else str(cov_path)
+                        self.clear_cover_cache(abs_path_str)
             self.update_layout()
             if (
                 found_book["rect"] != old_rect
@@ -3765,6 +3776,9 @@ class TileFlowWidget(QScrollArea):
 
     def update_texts(self):
         self.canvas.update_texts()
+
+    def clear_cover_cache(self, path=None):
+        self.canvas.clear_cover_cache(path)
 
     def refresh_tile(self, path, cover_changed=None):
         self.canvas.refresh_tile(path, cover_changed=cover_changed)

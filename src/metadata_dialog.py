@@ -114,6 +114,7 @@ class MetadataEditDialog(QDialog):
     def __init__(self, db_manager, audiobook_id, parent=None):
         super().__init__(parent)
         self.db = db_manager
+        self.covers_refreshed = False
         
         if isinstance(audiobook_id, (list, tuple, set)):
             self.audiobook_ids = list(audiobook_id)
@@ -687,6 +688,11 @@ class MetadataEditDialog(QDialog):
                         conn.commit()
             conn.close()
             
+            # Clear in-memory icon cache so replaced cover files with the same name are reloaded
+            from utils import load_icon
+            load_icon.cache_clear()
+            self.covers_refreshed = True
+            
             # Refresh UI
             self.populate_covers()
             
@@ -1145,6 +1151,7 @@ class MetadataEditDialog(QDialog):
         if cover_id is not None:
             from utils import load_icon
             load_icon.cache_clear()
+            self.covers_refreshed = True
             
             self.db.set_selected_audiobook_cover(self.audiobook_id, cover_id)
             self.selected_cover_id = cover_id

@@ -1395,8 +1395,27 @@ class LibraryWidget(QWidget):
             self.tile_view.canvas.update_selection_state(self.tree.selected_audiobook_paths)
             self.tile_view.canvas.update()
 
+    def clear_cover_caches(self):
+        """Clear all in-memory cover caches for list and tile views"""
+        load_icon.cache_clear()
+        self._list_cover_cache.clear()
+        self._list_cover_loader.clear_requested()
+        if hasattr(self, "tile_view") and self.tile_view:
+            self.tile_view.clear_cover_cache()
+
+    def _invalidate_cover_cache_for_path(self, target_p: str):
+        """Invalidate in-memory cover caches for a specific cover file path"""
+        if not target_p:
+            return
+        for k in [k for k in self._list_cover_cache if k[0] == target_p]:
+            del self._list_cover_cache[k]
+        self._list_cover_loader.clear_requested(target_p)
+        if hasattr(self, "tile_view") and self.tile_view:
+            self.tile_view.clear_cover_cache(target_p)
+
     def refresh_library(self):
         """Force a database reload and refresh the UI"""
+        self.clear_cover_caches()
         self.load_audiobooks(use_cache=False)
 
     def get_expanded_folder_paths(self):
@@ -2590,7 +2609,11 @@ class LibraryWidget(QWidget):
                 self.db.update_audiobook_metadata(audiobook_id, author, title, narrator, language, year_written, year_recorded)
 
                 # Refresh UI item
-                self.refresh_audiobook_item(path)
+                force_cover_refresh = getattr(dialog, "covers_refreshed", False) or (
+                    getattr(dialog, "selected_cover_id", None)
+                    != getattr(dialog, "initial_cover_id", None)
+                )
+                self.refresh_audiobook_item(path, force_cover_refresh=force_cover_refresh)
 
             # If currently filtered by text, re-apply filter in case metadata changed visibility
             if self.search_edit.text():
@@ -2895,7 +2918,24 @@ class LibraryWidget(QWidget):
         except RuntimeError:
             pass
 
-    def refresh_audiobook_item(self, audiobook_path: str):
+    def refresh_audiobook_item(self, audiobook_path: str, force_cover_refresh: bool = False):
+        data = self.db.get_audiobook_by_path(audiobook_path)
+        item = self.find_item_by_path(self.tree.invisibleRootItem(), audiobook_path)
+
+        if force_cover_refresh:
+            load_icon.cache_clear()
+            old_abs = item.data(0, Qt.ItemDataRole.UserRole + 6) if item else None
+            new_abs = None
+            if data:
+                cover_p_str = data.get("cached_cover_path") or data.get("cover_path")
+                if cover_p_str:
+                    from utils import resolve_cover_path
+                    cover_p = resolve_cover_path(cover_p_str, data.get("root_path"))
+                    if cover_p:
+                        new_abs = str(cover_p)
+            for target_p in (old_abs, new_abs):
+                self._invalidate_cover_cache_for_path(target_p)
+
         # If we are in "In Progress" mode, a metadata update (like track change)
         # implies a timestamp update, which affects sorting order.
         # We must reload the list to ensure the active book/folder jumps to the top.
@@ -2903,10 +2943,8 @@ class LibraryWidget(QWidget):
             self.load_audiobooks(use_cache=False)
             return
 
-        item = self.find_item_by_path(self.tree.invisibleRootItem(), audiobook_path)
         if not item:
             return
-        data = self.db.get_audiobook_by_path(audiobook_path)
         if data:
             item.setData(
                 0,
@@ -2951,7 +2989,7 @@ class LibraryWidget(QWidget):
 
             old_cover_p_str = item.data(0, Qt.ItemDataRole.UserRole + 5)
             old_abs_cover_str = item.data(0, Qt.ItemDataRole.UserRole + 6)
-            cover_is_changed = (cover_p_str != old_cover_p_str)
+            cover_is_changed = force_cover_refresh or (cover_p_str != old_cover_p_str)
 
             abs_cover_str = None
             if cover_p_str:
@@ -2961,15 +2999,9 @@ class LibraryWidget(QWidget):
                     abs_cover_str = str(cover_p)
 
             if cover_is_changed:
-                from utils import load_icon
                 load_icon.cache_clear()
                 for target_p in (old_abs_cover_str, abs_cover_str):
-                    if target_p:
-                        for k in [k for k in self._list_cover_cache if k[0] == target_p]:
-                            del self._list_cover_cache[k]
-                        self._list_cover_loader._requested = {
-                            k for k in self._list_cover_loader._requested if k[0] != target_p
-                        }
+                    self._invalidate_cover_cache_for_path(target_p)
 
             item.setIcon(0, self.default_audiobook_icon)
             item.setData(0, Qt.ItemDataRole.UserRole + 5, cover_p_str)
