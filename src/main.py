@@ -2347,6 +2347,9 @@ class AudiobookPlayerWindow(QMainWindow):
         if self.playback_controller._url_loading:
             return
 
+        if not self.playback_controller.current_audiobook_path:
+            return
+
         if self.player.is_playing():
             self.player.pause()
             self.last_pause_time = __import__("time").time()
@@ -2356,7 +2359,17 @@ class AudiobookPlayerWindow(QMainWindow):
             if hasattr(self, 'listening_tracker'):
                 self.listening_tracker.end_session()
         else:
-            if self.auto_rewind and self.last_pause_time:
+            if self.playback_controller.is_finished:
+                if not self.auto_rewind:
+                    if self.delegate:
+                        self.delegate.is_paused = True
+                        self.library_widget.tree.viewport().update()
+                        if hasattr(self.library_widget, "update_tile_playback_state"):
+                            self.library_widget.update_tile_playback_state()
+                    self.player_widget.set_playing(False)
+                    return
+                self.playback_controller.rewind(-30)
+            elif self.auto_rewind and self.last_pause_time:
                 pause_duration = __import__("time").time() - self.last_pause_time
                 if pause_duration > 1:  # Only rewind if pause was longer than 1 seconds
                     # Rewind logic: base 1s + 1s per 30s of pause, up to 30s total
@@ -2393,6 +2406,41 @@ class AudiobookPlayerWindow(QMainWindow):
         self.playback_controller.save_current_progress()
         self.save_last_session()
 
+    def _position_finished_book(self):
+        """Position the finished book at the end of the last file (100%)."""
+        files = self.playback_controller.files_list
+        idx = self.playback_controller.current_file_index
+        if not files or not (0 <= idx < len(files)):
+            return
+
+        current_file_info = files[idx]
+        start_offset = current_file_info.get("start_offset", 0)
+        chapter_duration = current_file_info.get("duration", self.player.get_duration())
+        if chapter_duration <= 0:
+            chapter_duration = self.player.get_duration()
+        chapter_end = start_offset + max(0.0, chapter_duration)
+
+        self.player.set_position(chapter_end)
+        self.last_pause_time = None
+        self.playback_controller.save_current_progress(update_timestamp=False)
+
+        chapter_pos = max(0.0, chapter_end - start_offset)
+        self.player_widget.update_file_progress(
+            chapter_pos, chapter_duration, self.player.speed_pos / 10.0
+        )
+        total_pos = self.playback_controller.global_position + chapter_pos
+        self.player_widget.update_total_progress(
+            total_pos,
+            self.playback_controller.total_duration,
+            self.player.speed_pos / 10.0,
+        )
+        if self.playback_controller.total_duration > 0:
+            self.taskbar_progress.update_for_playback(
+                is_playing=False,
+                current=total_pos,
+                total=self.playback_controller.total_duration,
+            )
+
     def on_next_clicked(self, auto_transition: bool = False):
         """Transition playback to the subsequent file in the audiobook sequence"""
         if auto_transition and self.sleep_timer_mode == "end_of_chapter":
@@ -2410,7 +2458,7 @@ class AudiobookPlayerWindow(QMainWindow):
                 )
                 self._load_subtitles_for_current_file()
             else:
-                self.playback_controller.save_current_progress()
+                self._position_finished_book()
 
             if self.delegate:
                 self.delegate.is_paused = True
@@ -2441,7 +2489,7 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player_widget.set_playing(False)
             if hasattr(self, "thumbnail_buttons"):
                 self.thumbnail_buttons.update_play_state(False)
-            self.taskbar_progress.set_paused()
+            self._position_finished_book()
             self.statusBar().showMessage(tr("status.audiobook_complete"))
         self.save_last_session()
         self.refresh_audiobook_in_tree()
@@ -2598,7 +2646,10 @@ class AudiobookPlayerWindow(QMainWindow):
         chapter_duration = current_file_info.get("duration", duration)
 
         # Synchronize individual track progress indicators
-        chapter_pos = max(0.0, pos - start_offset)
+        if self.playback_controller.is_finished:
+            chapter_pos = max(0.0, chapter_duration)
+        else:
+            chapter_pos = max(0.0, pos - start_offset)
         self.player_widget.update_file_progress(
             chapter_pos, chapter_duration, self.player.speed_pos / 10.0
         )

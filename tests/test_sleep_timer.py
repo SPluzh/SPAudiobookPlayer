@@ -13,6 +13,7 @@ def _make_dummy_window():
     win.sleep_timer_last_minutes = 30
     win._sleep_timer_last_tick = None
     win.last_pause_time = None
+    win.auto_rewind = False
     win.show_subtitles = False
     win._library_update_counter = 0
     win._last_progress_autosave = None
@@ -28,7 +29,9 @@ def _make_dummy_window():
 
     win.playback_controller = MagicMock()
     win.playback_controller._url_loading = False
+    win.playback_controller.is_finished = False
     win.playback_controller.current_file_index = 0
+    win.playback_controller.global_position = 0.0
     win.playback_controller.files_list = [
         {"path": "ch1.mp3", "duration": 100.0, "start_offset": 0.0},
         {"path": "ch2.mp3", "duration": 100.0, "start_offset": 0.0},
@@ -53,6 +56,7 @@ def _make_dummy_window():
     win.toggle_play = MagicMock()
     win.save_last_session = MagicMock()
     win.refresh_audiobook_in_tree = MagicMock()
+    win._position_finished_book = lambda: AudiobookPlayerWindow._position_finished_book(win)
     win._load_subtitles_for_current_file = MagicMock()
     return win
 
@@ -78,19 +82,70 @@ def test_end_of_chapter_loads_next_chapter_paused():
     win.toggle_play.assert_not_called()
 
 
-def test_end_of_chapter_last_chapter_still_saves_progress():
+def test_end_of_chapter_last_chapter_positions_at_end():
     win = _make_dummy_window()
     win.sleep_timer_mode = "end_of_chapter"
+    win.auto_rewind = False
     win.player.is_playing.return_value = False
+    win.playback_controller.current_file_index = 1
+    win.playback_controller.global_position = 100.0
     win.playback_controller.next_file.return_value = False
 
     AudiobookPlayerWindow.on_next_clicked(win, auto_transition=True)
 
     assert win.sleep_timer_mode is None
     win.playback_controller.next_file.assert_called_once_with(auto_next=False)
-    win.playback_controller.save_current_progress.assert_called_once()
+    win.player.set_position.assert_called_once_with(100.0)
+    win.refresh_audiobook_in_tree.assert_called_once()
     win.save_last_session.assert_called_once()
     win.player_widget.set_playing.assert_called_with(False)
+
+
+def test_book_completion_without_autorewind_positions_at_end_and_blocks_replay():
+    win = _make_dummy_window()
+    win.sleep_timer_mode = None
+    win.auto_rewind = False
+    win.player.is_playing.return_value = False
+    win.playback_controller.current_file_index = 1
+    win.playback_controller.global_position = 100.0
+    win.playback_controller.next_file.return_value = False
+    win.playback_controller.is_finished = True
+
+    AudiobookPlayerWindow.on_next_clicked(win, auto_transition=True)
+
+    win.playback_controller.next_file.assert_called_once_with()
+    win.player.set_position.assert_called_once_with(100.0)
+    win.refresh_audiobook_in_tree.assert_called_once()
+    win.save_last_session.assert_called_once()
+    win.player_widget.set_playing.assert_called_with(False)
+    win.thumbnail_buttons.update_play_state.assert_called_with(False)
+
+    # Pressing play at end of finished book without auto_rewind must not restart file
+    AudiobookPlayerWindow.toggle_play(win)
+    win.player.play.assert_not_called()
+
+
+def test_book_completion_with_autorewind_positions_at_end_and_rewinds_on_play():
+    win = _make_dummy_window()
+    win.sleep_timer_mode = None
+    win.auto_rewind = True
+    win.player.is_playing.return_value = False
+    win.playback_controller.current_file_index = 1
+    win.playback_controller.global_position = 100.0
+    win.playback_controller.next_file.return_value = False
+    win.playback_controller.is_finished = True
+
+    AudiobookPlayerWindow.on_next_clicked(win, auto_transition=True)
+
+    # Immediately after finishing, position is at the end (100%)
+    win.player.set_position.assert_called_once_with(100.0)
+    assert win.last_pause_time is None
+
+    # Pressing play again triggers auto_rewind (-30s) and resumes playback
+    AudiobookPlayerWindow.toggle_play(win)
+    win.playback_controller.rewind.assert_called_once_with(-30)
+    assert win.playback_controller.is_finished is False
+    win.player.play.assert_called_once()
 
 
 def test_minutes_timer_caps_elapsed_after_sleep_and_saves_when_paused():

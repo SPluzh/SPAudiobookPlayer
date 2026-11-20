@@ -643,6 +643,9 @@ class BassPlayer:
         """Set playback position in seconds"""
         if self.chan != 0:
             pos_bytes = bass.BASS_ChannelSeconds2Bytes(self.chan, max(0.0, seconds))
+            len_bytes = bass.BASS_ChannelGetLength(self.chan, BASS_POS_BYTE)
+            if 0 < len_bytes < 0xFFFFFFFFFFFFFFFF and pos_bytes >= len_bytes:
+                pos_bytes = max(0, len_bytes - 1)
             return bool(bass.BASS_ChannelSetPosition(self.chan, pos_bytes, BASS_POS_BYTE))
         return False
 

@@ -207,6 +207,14 @@ class PlaybackController:
                     target_pos = saved_position
                 if target_pos > 0:
                     self.player.set_position(target_pos)
+
+                chapter_duration = file_info.get('duration', self.player.get_duration())
+                if (
+                    self.current_file_index == len(self.files_list) - 1
+                    and chapter_duration > 0
+                    and target_pos >= start_offset + chapter_duration - 1.5
+                ):
+                    self.is_finished = True
                 
                 # Update last_updated timestamp in database
                 self.db.update_last_updated(self.current_audiobook_id)
@@ -494,6 +502,8 @@ class PlaybackController:
     
     def prev_file(self) -> bool:
         """Switch to the previous file or restart the current one based on position"""
+        if not self.files_list or self.current_file_index < 0 or self.current_file_index >= len(self.files_list):
+            return False
         self.is_finished = False
         current_file_info = self.files_list[self.current_file_index]
         start_offset = current_file_info.get('start_offset', 0)
@@ -542,6 +552,10 @@ class PlaybackController:
     
     def get_current_position(self) -> float:
         """Calculate the total elapsed time across the entire audiobook"""
+        if self.is_finished and self.total_duration > 0:
+            return self.total_duration
+        if not self.files_list or self.current_file_index < 0 or self.current_file_index >= len(self.files_list):
+            return 0.0
         # total_pos = sum(durations of previous virtual files) + (current_physical_pos - chapter_start_offset)
         current_file_info = self.files_list[self.current_file_index]
         start_offset = current_file_info.get('start_offset', 0)
@@ -551,6 +565,8 @@ class PlaybackController:
         """Calculate the current playback progress as a percentage (0-100)"""
         if self.total_duration <= 0:
             return 0
+        if self.is_finished:
+            return 100
             
         current = self.get_current_position()
         
@@ -572,7 +588,11 @@ class PlaybackController:
         
         current_file_info = self.files_list[self.current_file_index]
         start_offset = current_file_info.get('start_offset', 0)
-        position = max(start_offset, self.player.get_position())
+        if self.is_finished:
+            chapter_duration = current_file_info.get('duration', self.player.get_duration())
+            position = start_offset + max(0.0, chapter_duration)
+        else:
+            position = max(start_offset, self.player.get_position())
         speed = self.player.speed_pos / 10.0
         listened_duration = self.get_current_position()
         progress_percent = self.get_progress_percent()
@@ -1575,7 +1595,7 @@ class PlayerWidget(QWidget):
         if total > 0:
             val = int((current / total) * 10000)
             self.total_progress_bar.setValue(val)
-            percent = int((current / total) * 100)
+            percent = 100 if current >= total - 1 else int((current / total) * 100)
             self.total_percent_label.setText(trf("formats.percent", value=percent))
             
             time_left = (total - current) / speed
