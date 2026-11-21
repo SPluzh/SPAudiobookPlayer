@@ -1629,6 +1629,8 @@ class VirtualTileCanvas(QWidget):
         self.tree_root_item = tree_root_item
         self.rebuild_blocks()
         self.update_layout()
+        if self.underMouse():
+            self._update_hover_at(self.mapFromGlobal(QCursor.pos()))
         self.update()
 
     def rebuild_blocks(self):
@@ -1963,6 +1965,8 @@ class VirtualTileCanvas(QWidget):
     def update_texts(self):
         self.rebuild_blocks()
         self.update_layout()
+        if self.underMouse():
+            self._update_hover_at(self.mapFromGlobal(QCursor.pos()))
         self.update()
 
     def clear_cover_cache(self, path=None):
@@ -2034,6 +2038,8 @@ class VirtualTileCanvas(QWidget):
 
         self.rebuild_blocks()
         self.update_layout()
+        if self.underMouse():
+            self._update_hover_at(self.mapFromGlobal(QCursor.pos()))
         self.update()
 
     def get_tags_rects(self, book) -> list:
@@ -2412,6 +2418,7 @@ class VirtualTileCanvas(QWidget):
         pos = event.position().toPoint()
 
         if event.button() == Qt.MouseButton.LeftButton:
+            self._update_hover_at(pos)
             if self.hovered_block and self.hovered_block["type"] == "folder":
                 path = self.hovered_block["path"]
                 mass_mode = getattr(
@@ -2522,6 +2529,11 @@ class VirtualTileCanvas(QWidget):
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            self._update_hover_at(pos)
+            if self.hovered_block and self.hovered_block["type"] == "folder":
+                self.mousePressEvent(event)
+                return
             if self.hovered_book:
                 path = self.hovered_book["path"]
                 self.tile_flow_widget.on_tile_double_clicked(path)

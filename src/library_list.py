@@ -1928,6 +1928,14 @@ class LibraryTree(QTreeWidget):
                                     return
         super().mousePressEvent(event)
 
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            index = self.indexAt(event.pos())
+            if index.isValid() and index.data(Qt.ItemDataRole.UserRole + 1) == "folder":
+                self.mousePressEvent(event)
+                return
+        super().mouseDoubleClickEvent(event)
+
     def _emit_favorite_clicked(self, path):
         self.favorite_clicked.emit(path)
 
