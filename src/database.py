@@ -293,9 +293,10 @@ def init_database(db_file: Path, log_func: Callable[[str], None] = print):
                         if raw_paths:
                             fallback_root = raw_paths.split(";")[0].strip()
                 if fallback_root:
+                    from utils import get_app_root, to_portable_path
                     c.execute(
                         "UPDATE audiobooks SET root_path = ? WHERE root_path IS NULL OR root_path = ''",
-                        (os.path.normpath(fallback_root),)
+                        (to_portable_path(fallback_root, get_app_root()),)
                     )
         except Exception as e:
             print(f"Error backfilling root_path: {e}")

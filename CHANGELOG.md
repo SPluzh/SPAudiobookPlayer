@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.42]
+- **Storage & Portable**: Fixed library detection after moving folders, improved portable cover paths, and fixed update installer reliability.
+
 ## [1.8.41]
 - **UI / List View**: Fixed an issue where audiobook covers would reset to the default placeholder after highlighting the current book.
 

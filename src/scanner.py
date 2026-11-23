@@ -2438,7 +2438,7 @@ class AudiobookScanner:
         self._log_header(self.tr("scanner.scan_start"))
         
         root = resolve_portable_path(root_path, get_app_root())
-        abs_root_str = to_portable_path(root, get_app_root())
+        abs_root_str = os.path.normpath(str(root))
         root_str = to_portable_path(root, get_app_root())
         self._log_item("Root", str(root))
         
@@ -2674,7 +2674,7 @@ class AudiobookScanner:
                 c.execute("""
                     UPDATE audiobooks 
                     SET is_available = 1,
-                        root_path = COALESCE(NULLIF(root_path, ''), ?),
+                        root_path = ?,
                         time_added = COALESCE(time_added, CURRENT_TIMESTAMP)
                     WHERE path = ? AND is_folder = 1
                 """, (root_str, path_str))
@@ -3324,7 +3324,7 @@ class AudiobookScanner:
         if not existing_row_data and content_hash:
             # Fallback to lookup by content_hash to preserve progress on rename/move WITHIN the same root
             portable_root = to_portable_path(root, get_app_root())
-            abs_root = to_portable_path(root, get_app_root())
+            abs_root = os.path.normpath(str(root))
             c.execute("""
                 SELECT id, state_hash, codec, cover_path, cached_cover_path, total_size, path
                 FROM audiobooks

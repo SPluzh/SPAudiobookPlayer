@@ -776,7 +776,8 @@ class MetadataEditDialog(QDialog):
         audiobook_dir = self.get_audiobook_dir()
         if not audiobook_dir:
             print("[MetadataDialog] Could not determine audiobook directory, falling back to temp directory")
-            audiobook_dir = Path("c:/Users/user/Desktop/python/SPAudiobookPlayer/data/temp")
+            from utils import get_data_dir
+            audiobook_dir = get_data_dir() / "temp"
             try:
                 audiobook_dir.mkdir(parents=True, exist_ok=True)
             except Exception as e:
@@ -1120,8 +1121,9 @@ class MetadataEditDialog(QDialog):
         scaled.save(str(cached_dest), "JPG")
         
         # 4. Insert into audiobook_covers
+        from utils import get_user_data_root, to_portable_path
         original_path_str = str(dest_file)
-        cached_path_str = str(cached_dest)
+        cached_path_str = to_portable_path(cached_dest, get_user_data_root(), max_parent_levels=0)
         
         cover_id = None
         try:

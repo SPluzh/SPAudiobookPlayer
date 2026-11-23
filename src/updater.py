@@ -31,13 +31,6 @@ GITHUB_RAW_VERSION_URL = (
     f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/resources/version.txt"
 )
 
-# Files/folders to preserve during update (never overwrite)
-PRESERVE_PATHS = {
-    "data",
-    "settings.ini",
-    "_internal\\data",
-}
-
 # User-Agent for GitHub API requests
 USER_AGENT = "SPAudiobookPlayer-Updater/1.0"
 
@@ -441,24 +434,25 @@ set "LOG_FILE=%STAGING_DIR%\\update.log"
 echo [%DATE% %TIME%] Starting update > "!LOG_FILE!"
 
 REM --- Wait for the application to close ---
-if exist "!PID_FILE!" (
-    set /p APP_PID=<"!PID_FILE!"
-    :wait_loop
-    tasklist /FI "PID eq !APP_PID!" 2>nul | find /i "!APP_PID!" >nul
-    if not errorlevel 1 (
-        timeout /t 1 /nobreak >nul
-        goto wait_loop
-    )
-    del /f /q "!PID_FILE!" >nul 2>&1
-) else (
-    :wait_name_loop
-    tasklist /FI "IMAGENAME eq !EXE_NAME!" 2>nul | find /i "!EXE_NAME!" >nul
-    if not errorlevel 1 (
-        timeout /t 1 /nobreak >nul
-        goto wait_name_loop
-    )
+if not exist "!PID_FILE!" goto wait_name_loop
+set /p APP_PID=<"!PID_FILE!"
+:wait_loop
+tasklist /FI "PID eq !APP_PID!" 2>nul | find /i "!APP_PID!" >nul
+if not errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    goto wait_loop
+)
+del /f /q "!PID_FILE!" >nul 2>&1
+goto wait_done
+
+:wait_name_loop
+tasklist /FI "IMAGENAME eq !EXE_NAME!" 2>nul | find /i "!EXE_NAME!" >nul
+if not errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    goto wait_name_loop
 )
 
+:wait_done
 timeout /t 1 /nobreak >nul
 
 REM --- Find the content directory ---
@@ -488,7 +482,7 @@ if not exist "!APP_ROOT!\\_internal\\data\\settings.ini" if exist "!APP_ROOT!\\_
 
 REM --- Clean-mirror _internal/ while preserving data/ ---
 if exist "!CONTENT_DIR!\\_internal" (
-    robocopy "!CONTENT_DIR!\\_internal" "!APP_ROOT!\\_internal" /MIR /IS /IT /XD "!APP_ROOT!\\_internal\\data" /NFL /NDL /NJH /NJS /R:3 /W:1 >> "!LOG_FILE!" 2>&1
+    robocopy "!CONTENT_DIR!\\_internal" "!APP_ROOT!\\_internal" /MIR /IS /IT /XD "!APP_ROOT!\\_internal\\data" "!CONTENT_DIR!\\_internal\\data" /NFL /NDL /NJH /NJS /R:3 /W:1 >> "!LOG_FILE!" 2>&1
     if !ERRORLEVEL! GEQ 8 (
         echo [ERROR] robocopy _internal failed with code !ERRORLEVEL! >> "!LOG_FILE!"
         exit /b 1

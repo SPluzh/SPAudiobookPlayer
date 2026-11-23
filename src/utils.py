@@ -235,7 +235,7 @@ def find_relocated_drive(missing_path: str) -> Optional[str]:
     try:
         import ctypes
         drive, tail = os.path.splitdrive(os.path.abspath(missing_path))
-        if not drive or not tail:
+        if not drive or not tail or not tail.strip("\\/"):
             return None
         bitmask = ctypes.windll.kernel32.GetLogicalDrives()
         for i in range(2, 26):  # Skip A: and B:

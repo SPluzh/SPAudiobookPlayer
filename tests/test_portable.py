@@ -189,6 +189,36 @@ class TestDatabasePortableAndRelocation:
         db.delete_audiobooks_by_root(str(new_lib))
         assert db.get_all_roots() == []
 
+    def test_init_database_backfills_empty_root_path_as_portable(self, tmp_path, monkeypatch):
+        app_root = tmp_path / "PortableSuite" / "Player"
+        lib_dir = tmp_path / "PortableSuite" / "Books"
+        data_dir = app_root / "_internal" / "data"
+        data_dir.mkdir(parents=True)
+        lib_dir.mkdir(parents=True)
+
+        ini_file = data_dir / "settings.ini"
+        ini_file.write_text(f"[Paths]\ndefault_path = {lib_dir}\n", encoding="utf-8")
+
+        monkeypatch.setattr("utils.get_app_root", lambda: app_root)
+        monkeypatch.setattr("utils.get_config_file", lambda: ini_file)
+
+        db_file = data_dir / "test.db"
+        init_database(db_file, log_func=None)
+
+        with sqlite3.connect(db_file) as conn:
+            conn.execute(
+                "INSERT INTO audiobooks (path, name, is_folder, root_path) VALUES ('Author/Book1', 'Book1', 0, '')"
+            )
+            conn.commit()
+
+        init_database(db_file, log_func=None)
+
+        with sqlite3.connect(db_file) as conn:
+            stored_root = conn.execute(
+                "SELECT root_path FROM audiobooks WHERE path = 'Author/Book1'"
+            ).fetchone()[0]
+            assert stored_root == "../Books"
+
 
 class TestFindRelocatedDrive:
     """Tests for find_relocated_drive."""
@@ -198,6 +228,28 @@ class TestFindRelocatedDrive:
 
     def test_returns_none_for_relative_path(self):
         assert find_relocated_drive("Audiobooks/MyLib") is None
+
+    @pytest.mark.parametrize("bare_root", ["Z:\\", "Z:/"])
+    def test_returns_none_for_bare_drive_root(self, bare_root):
+        assert find_relocated_drive(bare_root) is None
+
+    def test_finds_relocated_drive_on_different_letter(self, monkeypatch):
+        if os.name != "nt":
+            pytest.skip("Windows-only drive letter relocation test")
+
+        import ctypes
+
+        # Simulate mounted C: (bit 2), D: (bit 3), E: (bit 4)
+        fake_bitmask = (1 << 2) | (1 << 3) | (1 << 4)
+        monkeypatch.setattr(ctypes.windll.kernel32, "GetLogicalDrives", lambda: fake_bitmask)
+        monkeypatch.setattr("utils.Path.exists", lambda self: False)
+        monkeypatch.setattr(
+            "utils.os.path.isdir",
+            lambda p: os.path.normpath(p).lower() == os.path.normpath("E:\\Audiobooks\\SciFi").lower(),
+        )
+
+        relocated = find_relocated_drive("D:\\Audiobooks\\SciFi")
+        assert relocated == os.path.normpath("E:\\Audiobooks\\SciFi")
 
 
 class TestScannerPortableMode:
@@ -243,3 +295,119 @@ class TestScannerPortableMode:
             assert row[1] is not None
             assert row[1].startswith("data/extracted_covers/")
             assert not Path(row[1]).is_absolute()
+
+    def test_scan_handles_legacy_absolute_root_deletion_and_folder_migration(self, tmp_path, monkeypatch):
+        app_root = tmp_path / "Bundle"
+        base_dir = app_root / "src"
+        res_dir = base_dir / "resources"
+        data_dir = base_dir / "data"
+        covers_dir = data_dir / "extracted_covers"
+        res_dir.mkdir(parents=True)
+        covers_dir.mkdir(parents=True)
+
+        ini_file = data_dir / "settings.ini"
+        ini_file.write_text(
+            "[Paths]\ndatabase = data/audiobooks.db\ncovers_dir = data/extracted_covers\n",
+            encoding="utf-8",
+        )
+
+        lib_dir = app_root / "Audiobooks"
+        live_book = lib_dir / "Author" / "LiveBook"
+        live_book.mkdir(parents=True)
+        (live_book / "01.mp3").write_bytes(b"\x00" * 1024)
+
+        monkeypatch.setattr("scanner.get_base_path", lambda: base_dir)
+        monkeypatch.setattr("scanner.get_app_root", lambda: app_root)
+        monkeypatch.setattr("scanner.get_user_data_root", lambda: base_dir)
+        monkeypatch.setattr("utils.get_base_path", lambda: base_dir)
+        monkeypatch.setattr("utils.get_app_root", lambda: app_root)
+        monkeypatch.setattr("utils.get_user_data_root", lambda: base_dir)
+
+        scanner = AudiobookScanner(config_file=str(ini_file))
+        abs_lib = os.path.normpath(str(lib_dir))
+
+        # Seed legacy rows with absolute root_path: a folder and a deleted book
+        with sqlite3.connect(scanner.db_file) as conn:
+            conn.execute(
+                """
+                INSERT INTO audiobooks (path, parent_path, name, is_folder, is_available, root_path)
+                VALUES ('Author', '', 'Author', 1, 1, ?)
+                """,
+                (abs_lib,),
+            )
+            conn.execute(
+                """
+                INSERT INTO audiobooks (path, parent_path, name, is_folder, is_available, root_path)
+                VALUES ('Author\\DeletedBook', 'Author', 'DeletedBook', 0, 1, ?)
+                """,
+                (abs_lib,),
+            )
+            conn.commit()
+
+        scanner.scan_directory(str(lib_dir), verbose=False)
+
+        with sqlite3.connect(scanner.db_file) as conn:
+            deleted_avail = conn.execute(
+                "SELECT is_available FROM audiobooks WHERE name = 'DeletedBook'"
+            ).fetchone()[0]
+            folder_root = conn.execute(
+                "SELECT root_path FROM audiobooks WHERE path = 'Author' AND is_folder = 1"
+            ).fetchone()[0]
+            assert deleted_avail == 0
+            assert folder_root == "Audiobooks"
+
+    def test_scan_matches_renamed_legacy_absolute_root_book_by_content_hash(self, tmp_path, monkeypatch):
+        app_root = tmp_path / "Bundle"
+        base_dir = app_root / "src"
+        data_dir = base_dir / "data"
+        (base_dir / "resources").mkdir(parents=True)
+        (data_dir / "extracted_covers").mkdir(parents=True)
+
+        ini_file = data_dir / "settings.ini"
+        ini_file.write_text(
+            "[Paths]\ndatabase = data/audiobooks.db\ncovers_dir = data/extracted_covers\n",
+            encoding="utf-8",
+        )
+
+        lib_dir = app_root / "Audiobooks"
+        book_dir = lib_dir / "Author" / "RenamedBook"
+        book_dir.mkdir(parents=True)
+        audio_file = book_dir / "01.mp3"
+        audio_file.write_bytes(b"ID3_UNIQUE_CONTENT_FOR_HASH_TEST" * 64)
+
+        monkeypatch.setattr("scanner.get_base_path", lambda: base_dir)
+        monkeypatch.setattr("scanner.get_app_root", lambda: app_root)
+        monkeypatch.setattr("scanner.get_user_data_root", lambda: base_dir)
+        monkeypatch.setattr("utils.get_base_path", lambda: base_dir)
+        monkeypatch.setattr("utils.get_app_root", lambda: app_root)
+        monkeypatch.setattr("utils.get_user_data_root", lambda: base_dir)
+
+        scanner = AudiobookScanner(config_file=str(ini_file))
+        content_hash = scanner._get_content_hash(audio_file)
+        abs_lib = os.path.normpath(str(lib_dir))
+
+        # Seed a legacy book under an old path with absolute root_path and saved progress
+        with sqlite3.connect(scanner.db_file) as conn:
+            conn.execute(
+                """
+                INSERT INTO audiobooks (
+                    path, parent_path, name, is_folder, is_available,
+                    current_position, progress_percent, content_hash, root_path
+                )
+                VALUES ('Author\\OldBookName', 'Author', 'OldBookName', 0, 1, 420.5, 55, ?, ?)
+                """,
+                (content_hash, abs_lib),
+            )
+            conn.commit()
+
+        scanner.scan_directory(str(lib_dir), verbose=False)
+
+        with sqlite3.connect(scanner.db_file) as conn:
+            rows = conn.execute(
+                "SELECT path, current_position, progress_percent, root_path FROM audiobooks WHERE is_folder = 0"
+            ).fetchall()
+            assert len(rows) == 1
+            assert rows[0][0] == os.path.join("Author", "RenamedBook")
+            assert rows[0][1] == 420.5
+            assert rows[0][2] == 55
+            assert rows[0][3] == "Audiobooks"
