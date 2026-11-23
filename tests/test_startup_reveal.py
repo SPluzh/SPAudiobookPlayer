@@ -53,6 +53,16 @@ def test_show_event_skips_reveal_when_no_current_audiobook():
 
 def test_delegate_reveal_animation_lifecycle():
     delegate = MultiLineDelegate()
+    assert hasattr(delegate, "mouse_pos")
+    assert hasattr(delegate, "NESTING_COLORS")
+    assert delegate.cover_cache is None
+    assert delegate.cover_loader is None
+
+    cover_cache = {}
+    cover_loader = MagicMock()
+    delegate.cover_cache = cover_cache
+    delegate.cover_loader = cover_loader
+
     mock_tree = MagicMock()
     mock_viewport = MagicMock()
     mock_tree.viewport.return_value = mock_viewport
@@ -68,6 +78,8 @@ def test_delegate_reveal_animation_lifecycle():
     delegate._on_reveal_anim_finished()
     assert delegate.reveal_path is None
     assert delegate.reveal_progress == 0.0
+    assert delegate.cover_cache is cover_cache
+    assert delegate.cover_loader is cover_loader
 
 
 def test_draw_reveal_outline_renders_shimmer_and_snake_along_border():

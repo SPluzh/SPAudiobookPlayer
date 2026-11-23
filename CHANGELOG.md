@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.41]
+- **UI / List View**: Fixed an issue where audiobook covers would reset to the default placeholder after highlighting the current book.
+
+## [1.8.40]
+- **UI / Library**: Fixed folder expand/collapse when clicking or double-clicking a folder multiple times in both List View and Grid View.
+
+## [1.8.39]
+- **UI / Covers**: Fixed updated book covers not appearing immediately after changing a cover or rescanning the library.
+
+## [1.8.38]
+- **Playback**: Fixed playback position, auto-rewind, and 100% progress display when finishing an audiobook.
+
+## [1.8.37]
+- **UI / Player**: Added an animated progress bar at the bottom of the Sleep Timer button while a timer is active.
+
+## [1.8.36]
+- **UI / Library**: Automatically scrolls to and highlights the current audiobook on startup.
+
+## [1.8.35]
+- **System**: Improved compatibility when installed in protected system folders (such as Program Files) by storing user data and settings in the user profile folder.
+
+## [1.8.34]
+- **Portable Mode**: Added portable mode support and automatic detection of moved library folders when drive letters change.
+
 ## [1.8.33]
 - **UI / Library**: Added a "Reveal Current Audiobook" button to the right of the search bar to quickly clear the search filter and scroll to the currently playing audiobook.
 

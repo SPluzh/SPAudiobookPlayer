@@ -200,6 +200,25 @@ class MultiLineDelegate(QStyledItemDelegate):
         self.reveal_progress = 0.0
         self._reveal_tree = None
         self._reveal_anim = None
+        self.mouse_pos = None
+
+        # Narrator icon
+        self.narrator_icon = get_icon("narrator")
+        self.author_icon = get_icon("author")
+
+        # Technical/metadata icons
+        self.info_bitrate_icon = get_icon("info_bitrate")
+        self.info_file_count_icon = get_icon("info_file_count")
+        self.info_duration_icon = get_icon("info_duration")
+        self.info_size_icon = get_icon("info_size")
+        self.info_language_icon = get_icon("languages")
+
+        # Nesting lines color palette
+        self.NESTING_COLORS = NESTING_COLORS
+
+        # Async cover loading references (set by LibraryWidget)
+        self.cover_cache = None
+        self.cover_loader = None
 
     def start_reveal_animation(self, audiobook_path: str, tree=None) -> None:
         """Start a pulsing green outline animation for the revealed audiobook."""
@@ -232,25 +251,6 @@ class MultiLineDelegate(QStyledItemDelegate):
         self.reveal_progress = 0.0
         if self._reveal_tree is not None and self._reveal_tree.viewport():
             self._reveal_tree.viewport().update()
-        self.mouse_pos = None
-
-        # Narrator icon
-        self.narrator_icon = get_icon("narrator")
-        self.author_icon = get_icon("author")
-
-        # Technical/metadata icons
-        self.info_bitrate_icon = get_icon("info_bitrate")
-        self.info_file_count_icon = get_icon("info_file_count")
-        self.info_duration_icon = get_icon("info_duration")
-        self.info_size_icon = get_icon("info_size")
-        self.info_language_icon = get_icon("languages")
-
-        # Nesting lines color palette
-        self.NESTING_COLORS = NESTING_COLORS
-
-        # Async cover loading references (set by LibraryWidget)
-        self.cover_cache = None
-        self.cover_loader = None
 
     @lru_cache(maxsize=32)
     def _get_style(self, style_name: str) -> tuple[QFont, QColor]:
