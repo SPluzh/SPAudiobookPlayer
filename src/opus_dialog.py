@@ -269,6 +269,12 @@ class OpusConversionDialog(QDialog):
         if self.parent() and hasattr(self.parent(), 'remove_blur'):
             self.parent().remove_blur()
     
+    def reject(self):
+        """Prevent closing via Esc while conversion is in progress"""
+        if self._is_converting and self.thread and self.thread.isRunning():
+            return
+        super().reject()
+
     def closeEvent(self, event):
         """Prevent closing while conversion is in progress"""
         if self._is_converting and self.thread and self.thread.isRunning():

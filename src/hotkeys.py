@@ -28,7 +28,11 @@ HOTKEY_ID_PREV = 103
 HOTKEY_ID_STOP = 104
 
 # Load User32 for HotKey functions
-user32 = ctypes.windll.user32
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+user32.RegisterHotKey.restype = wintypes.BOOL
+user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.UnregisterHotKey.restype = wintypes.BOOL
 
 
 class HotKeyManager(QObject):

@@ -98,7 +98,7 @@ BASS_SYNC_END = 2
 if bass:
     bass.BASS_Init.argtypes = [c_int, c_int, c_int, c_void_p, c_void_p]
     bass.BASS_Init.restype = c_bool
-    bass.BASS_StreamCreateFile.argtypes = [c_bool, c_void_p, c_int, c_int, c_int]
+    bass.BASS_StreamCreateFile.argtypes = [c_bool, c_void_p, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint32]
     bass.BASS_StreamCreateFile.restype = c_int
     bass.BASS_ChannelPlay.argtypes = [c_int, c_bool]
     bass.BASS_ChannelPlay.restype = c_bool
@@ -916,29 +916,39 @@ class BassPlayer:
     def free(self):
         """Free BASS resources"""
         self._load_generation += 1
+        any_network_thread_running = False
         if hasattr(self, '_stream_load_thread') and self._stream_load_thread:
+            t = self._stream_load_thread
+            self._stream_load_thread = None
             try:
-                if self._stream_load_thread.isRunning():
-                    self._stream_load_thread.quit()
-                    self._stream_load_thread.wait(200)
+                if t.isRunning():
+                    t.quit()
+                    if not t.wait(200) and t.isRunning():
+                        any_network_thread_running = True
+                        if hasattr(self, '_orphaned_threads'):
+                            self._orphaned_threads.append(t)
+                            t.finished.connect(lambda th=t: self._cleanup_orphaned_thread(th))
             except Exception:
                 pass
-            self._stream_load_thread = None
 
         if hasattr(self, '_orphaned_threads'):
+            remaining = []
             for t in list(self._orphaned_threads):
                 try:
                     if t.isRunning():
                         t.wait(200)
+                        if t.isRunning():
+                            any_network_thread_running = True
+                            remaining.append(t)
                 except Exception:
                     pass
-            self._orphaned_threads.clear()
+            self._orphaned_threads[:] = remaining
 
         if self.chan != 0:
             bass.BASS_StreamFree(self.chan)
             self.chan = 0
             
-        if self.initialized:
+        if self.initialized and not any_network_thread_running:
             # Free plugins
             if hasattr(self, 'plugins'):
                 for hplugin in self.plugins.values():

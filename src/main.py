@@ -2182,6 +2182,9 @@ class AudiobookPlayerWindow(QMainWindow):
         if not urls:
             return
 
+        if getattr(self, "copy_thread", None) and self.copy_thread.isRunning():
+            return
+
         self.statusBar().showMessage(tr("status.starting_copy"))
 
         # We need to keep a reference to the thread so it doesn't get GC'd
@@ -3694,6 +3697,8 @@ class AudiobookPlayerWindow(QMainWindow):
         """Silently check for updates on startup"""
         if not self.auto_check_updates:
             return
+        if getattr(self, "_update_check_thread", None) and self._update_check_thread.isRunning():
+            return
         from update_dialog import UpdateCheckThread
         self._update_check_thread = UpdateCheckThread()
         self._update_check_thread.result_ready.connect(self._on_update_check_auto)
@@ -3706,6 +3711,8 @@ class AudiobookPlayerWindow(QMainWindow):
 
     def check_for_updates_manual(self):
         """Manual check for updates from menu"""
+        if getattr(self, "_update_check_thread", None) and self._update_check_thread.isRunning():
+            return
         from update_dialog import UpdateCheckThread
         self._update_check_thread = UpdateCheckThread()
         self._update_check_thread.result_ready.connect(self._on_update_check_manual)

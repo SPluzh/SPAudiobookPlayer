@@ -3418,8 +3418,9 @@ class AudiobookScanner:
         # Cover
         cover, cover_cached = self._find_cover(file_path, str(rel), force_update=is_rescan)
         
-        if existing_row_data:
-            _, _, _, existing_cover_path, existing_cached_cover_path = existing_row_data
+        if existing_row_data and len(existing_row_data) >= 5:
+            existing_cover_path = existing_row_data[3]
+            existing_cached_cover_path = existing_row_data[4]
             resolved_existing_cached = self._resolve_cached_cover(existing_cached_cover_path)
             if resolved_existing_cached and resolved_existing_cached.exists():
                 if not existing_cover_path or Path(existing_cover_path).exists():

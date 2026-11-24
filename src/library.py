@@ -6,6 +6,7 @@ import shutil
 import zlib
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 from PyQt6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -295,9 +296,10 @@ class ScannerThread(QThread):
 
     def run(self):
         """Execute the scan process"""
+        old_stdout = sys.stdout
+        total_count = 0
         try:
             # Redirect stdout to capture logs
-            old_stdout = sys.stdout
             sys.stdout = OutputCapture(self.progress)
 
             from scanner import AudiobookScanner
@@ -305,7 +307,6 @@ class ScannerThread(QThread):
                 "settings.ini"
             )  # AudiobookScanner handles resources/ internally
             
-            total_count = 0
             if self.subfolder_path:
                 sub_p = Path(self.subfolder_path)
                 target_root = None
@@ -345,13 +346,13 @@ class ScannerThread(QThread):
                         clear_covers_cache=(idx == 0),
                     )
                     total_count += count
-
-            # Restore stdout
-            sys.stdout = old_stdout
-            self.finished_scan.emit(total_count)
         except Exception as e:
+            sys.stdout = old_stdout
             print(f"Scanner error: {e}")
-            self.finished_scan.emit(0)
+            total_count = 0
+        finally:
+            sys.stdout = old_stdout
+        self.finished_scan.emit(total_count)
 
 
 class CopyThread(QThread):
@@ -1891,12 +1892,12 @@ class LibraryWidget(QWidget):
                 # 2. Check Text Search
                 text_match = True
                 if search_text:
-                    data = child.data(0, Qt.ItemDataRole.UserRole + 2)
+                    from library_list import unpack_book_metadata
 
-                    if data:
-                        # author, title, narrator, file_count, duration, listened_duration, progress_percent, codec, b_min, b_max, b_mode, container
-                        author, title, narrator = data[0:3]
-                        codec, b_min, b_max, b_mode, container = data[7:12]
+                    data = child.data(0, Qt.ItemDataRole.UserRole + 2)
+                    meta = unpack_book_metadata(data)
+                    author, title, narrator = meta[0:3]
+                    codec, b_min, b_max, b_mode, container = meta[7:12]
 
                     # Tag Search
                     tags = child.data(0, Qt.ItemDataRole.UserRole + 4)
@@ -1972,7 +1973,7 @@ class LibraryWidget(QWidget):
         saved_scroll = vbar.value()
         self.tree._suppress_scroll = True
         self.tree._context_menu_open = True
-        canvas = self.tile_flow.canvas if hasattr(self, "tile_flow") and self.tile_flow else None
+        canvas = self.tile_view.canvas if hasattr(self, "tile_view") and self.tile_view else None
         if canvas is not None:
             canvas._context_menu_open = True
         try:
@@ -2014,7 +2015,8 @@ class LibraryWidget(QWidget):
                     if status_data and len(status_data) >= 3:
                         is_favorite = status_data[2]
 
-                duration = item.data(0, Qt.ItemDataRole.UserRole + 2)[4]
+                from library_list import unpack_book_metadata
+                duration = unpack_book_metadata(item.data(0, Qt.ItemDataRole.UserRole + 2))[4]
 
                 menu = QMenu(self.tree)
                 menu.setObjectName("libraryContextMenu")
@@ -2274,7 +2276,7 @@ class LibraryWidget(QWidget):
                     ),
                 )
 
-        canvas = self.tile_flow.canvas if hasattr(self, "tile_flow") and self.tile_flow else None
+        canvas = self.tile_view.canvas if hasattr(self, "tile_view") and self.tile_view else None
         if canvas is not None:
             canvas_pos = canvas.mapFromGlobal(global_pos)
             is_over_canvas = (
@@ -3131,8 +3133,8 @@ class LibraryWidget(QWidget):
                     tr(f"library.tooltip_filter_{filter_id}")
                 )
         self.search_edit.setPlaceholderText(tr("library.search_placeholder"))
-        if hasattr(self, "tile_flow") and self.tile_flow:
-            self.tile_flow.update_texts()
+        if hasattr(self, "tile_view") and self.tile_view:
+            self.tile_view.update_texts()
 
     def apply_blur(self):
         """Walk parent chain to find and call apply_blur on the main window"""

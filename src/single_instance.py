@@ -1,12 +1,39 @@
 import os
 import sys
 import ctypes
+from ctypes import wintypes
 from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal
 
 ERROR_ALREADY_EXISTS = 183
 HWND_BROADCAST = 0xFFFF
 MSGFLT_ADD = 1
+
+if sys.platform == "win32":
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    _kernel32.CreateMutexW.restype = wintypes.HANDLE
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _user32.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+    _user32.RegisterWindowMessageW.restype = wintypes.UINT
+    _user32.ChangeWindowMessageFilter.argtypes = [wintypes.UINT, wintypes.DWORD]
+    _user32.ChangeWindowMessageFilter.restype = wintypes.BOOL
+    _user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    _user32.PostMessageW.restype = wintypes.BOOL
+    _user32.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+    _user32.AllowSetForegroundWindow.restype = wintypes.BOOL
+    _user32.IsIconic.argtypes = [wintypes.HWND]
+    _user32.IsIconic.restype = wintypes.BOOL
+    _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    _user32.ShowWindow.restype = wintypes.BOOL
+    _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    _user32.SetForegroundWindow.restype = wintypes.BOOL
+else:
+    _kernel32 = None
+    _user32 = None
 
 
 class SingleInstanceManager(QObject):
@@ -35,10 +62,10 @@ class SingleInstanceManager(QObject):
                 try:
                     username = os.environ.get("USERNAME", "default_user")
                     message_name = f"{app_id}_{username}_ShowMessage"
-                    msg_id = ctypes.windll.user32.RegisterWindowMessageW(message_name)
+                    msg_id = _user32.RegisterWindowMessageW(message_name)
                     # Allow this message to pass through UIPI (User Interface Privilege Isolation)
                     try:
-                        ctypes.windll.user32.ChangeWindowMessageFilter(msg_id, MSGFLT_ADD)
+                        _user32.ChangeWindowMessageFilter(msg_id, MSGFLT_ADD)
                     except Exception:
                         pass
                     cls._show_message_id = msg_id
@@ -58,15 +85,15 @@ class SingleInstanceManager(QObject):
             return False
 
         try:
-            self.mutex_handle = ctypes.windll.kernel32.CreateMutexW(None, False, self.mutex_name)
-            last_error = ctypes.windll.kernel32.GetLastError()
+            self.mutex_handle = _kernel32.CreateMutexW(None, False, self.mutex_name)
+            last_error = ctypes.get_last_error()
 
             if last_error == ERROR_ALREADY_EXISTS:
                 # Another instance is already running
                 self._allow_set_foreground_window()
                 self._notify_running_instance()
                 if self.mutex_handle:
-                    ctypes.windll.kernel32.CloseHandle(self.mutex_handle)
+                    _kernel32.CloseHandle(self.mutex_handle)
                     self.mutex_handle = None
                 return True
 
@@ -80,7 +107,7 @@ class SingleInstanceManager(QObject):
         try:
             msg_id = self.get_show_message_id(self.app_id)
             if msg_id:
-                ctypes.windll.user32.PostMessageW(HWND_BROADCAST, msg_id, 0, 0)
+                _user32.PostMessageW(HWND_BROADCAST, msg_id, 0, 0)
         except Exception as e:
             print(f"Error notifying running instance: {e}")
 
@@ -88,7 +115,7 @@ class SingleInstanceManager(QObject):
         """Releases the mutex handle upon application termination."""
         if self.mutex_handle:
             try:
-                ctypes.windll.kernel32.CloseHandle(self.mutex_handle)
+                _kernel32.CloseHandle(self.mutex_handle)
             except Exception:
                 pass
             self.mutex_handle = None
@@ -101,8 +128,8 @@ class SingleInstanceManager(QObject):
         """
         if sys.platform == "win32":
             try:
-                # ASFW_ANY = -1 (0xFFFFFFFF)
-                ctypes.windll.user32.AllowSetForegroundWindow(-1)
+                # ASFW_ANY = 0xFFFFFFFF
+                _user32.AllowSetForegroundWindow(0xFFFFFFFF)
             except Exception:
                 pass
 
@@ -129,13 +156,12 @@ class SingleInstanceManager(QObject):
             try:
                 hwnd = int(window.winId())
                 if hwnd:
-                    user32 = ctypes.windll.user32
                     # SW_RESTORE = 9, SW_SHOW = 5
-                    if user32.IsIconic(hwnd):
-                        user32.ShowWindow(hwnd, 9)
+                    if _user32.IsIconic(hwnd):
+                        _user32.ShowWindow(hwnd, 9)
                     else:
-                        user32.ShowWindow(hwnd, 5)
+                        _user32.ShowWindow(hwnd, 5)
 
-                    user32.SetForegroundWindow(hwnd)
+                    _user32.SetForegroundWindow(hwnd)
             except Exception as e:
                 print(f"Error bringing window to foreground: {e}")

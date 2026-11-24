@@ -172,6 +172,8 @@ class UpdateDialog(QDialog):
     
     def start_download(self):
         """Start downloading the update"""
+        if self.download_thread and self.download_thread.isRunning():
+            return
         self.update_btn.setEnabled(False)
         self.update_btn.setText(tr("updater.downloading"))
         self.skip_btn.setText(tr("updater.cancel"))

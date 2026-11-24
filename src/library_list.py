@@ -7,6 +7,21 @@ the audiobook library in a hierarchical list view.
 from functools import lru_cache
 import zlib
 
+
+_DEFAULT_BOOK_METADATA = (
+    "", "", "", 0, 0, 0, 0, "", None, None, "", "", "", 0, None, None, None
+)
+
+
+def unpack_book_metadata(data) -> tuple:
+    """Safely unpack UserRole+2 audiobook metadata tuple with defaults for short or missing data."""
+    if not data or not isinstance(data, (tuple, list)):
+        return _DEFAULT_BOOK_METADATA
+    n = len(data)
+    if n >= 17:
+        return tuple(data[:17])
+    return tuple(data) + _DEFAULT_BOOK_METADATA[n:]
+
 from PyQt6.QtCore import (
     QEvent,
     QModelIndex,
@@ -824,12 +839,12 @@ class MultiLineDelegate(QStyledItemDelegate):
             b_max,
             b_mode,
             container,
-        ) = data[:12]
-        description = data[12] if len(data) > 12 else ""
-        total_size = data[13] if len(data) > 13 else 0
-        language = data[14] if len(data) > 14 else None
-        year_written = data[15] if len(data) > 15 else None
-        year_recorded = data[16] if len(data) > 16 else None
+            description,
+            total_size,
+            language,
+            year_written,
+            year_recorded,
+        ) = unpack_book_metadata(data)
 
         # Unpack status data for favorites and progress tracking
         status_data = index.data(Qt.ItemDataRole.UserRole + 3)
@@ -1482,11 +1497,12 @@ class MultiLineDelegate(QStyledItemDelegate):
             b_max,
             b_mode,
             container,
-        ) = data[:12]
-        total_size = data[13] if len(data) > 13 else 0
-        language = data[14] if len(data) > 14 else None
-        year_written = data[15] if len(data) > 15 else None
-        year_recorded = data[16] if len(data) > 16 else None
+            _description,
+            total_size,
+            language,
+            year_written,
+            year_recorded,
+        ) = unpack_book_metadata(data)
 
         tree = getattr(self, "tree", None) or self.parent()
         mass_mode = getattr(tree, "mass_selection_mode", False)
@@ -1904,9 +1920,10 @@ class LibraryTree(QTreeWidget):
                                 return
 
                         # Check author click
+                        meta = unpack_book_metadata(data)
                         author_rect = delegate.get_author_rect(rect, index)
                         if not author_rect.isEmpty() and author_rect.contains(event.pos()):
-                            author = data[0]
+                            author = meta[0]
                             if author:
                                 self.search_requested.emit(author)
                                 return
@@ -1914,7 +1931,7 @@ class LibraryTree(QTreeWidget):
                         # Check narrator click
                         narrator_rect = delegate.get_narrator_rect(rect, index)
                         if not narrator_rect.isEmpty() and narrator_rect.contains(event.pos()):
-                            narrator = data[2]
+                            narrator = meta[2]
                             if narrator:
                                 self.search_requested.emit(narrator)
                                 return
@@ -2027,17 +2044,3 @@ class LibraryTree(QTreeWidget):
             
         self._last_checked_item = item
         self.viewport().update()
-
-    def focusInEvent(self, event):
-        print(f"[DEBUG FOCUS] LibraryTree focusInEvent. FocusPolicy: {self.focusPolicy()}", flush=True)
-        import traceback
-        traceback.print_stack()
-        super().focusInEvent(event)
-
-    def focusOutEvent(self, event):
-        print(f"[DEBUG FOCUS] LibraryTree focusOutEvent. FocusPolicy: {self.focusPolicy()}", flush=True)
-        import traceback
-        traceback.print_stack()
-        super().focusOutEvent(event)
-
-        super().changeEvent(event)

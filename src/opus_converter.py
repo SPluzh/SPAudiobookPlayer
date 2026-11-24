@@ -102,13 +102,16 @@ class OpusConversionThread(QThread):
             
             completed = 0
             
-            with ThreadPoolExecutor(max_workers=workers) as executor:
+            executor = ThreadPoolExecutor(max_workers=workers)
+            cancelled = False
+            try:
                 future_to_file = {
                     executor.submit(self._convert_file, f): f for f in files
                 }
                 
                 for future in as_completed(future_to_file):
                     if self._cancelled:
+                        cancelled = True
                         executor.shutdown(wait=False, cancel_futures=True)
                         self.log_message.emit("Conversion cancelled by user")
                         summary = f"Cancelled. Converted: {self.stats.converted}, Failed: {self.stats.failed}"
@@ -141,6 +144,9 @@ class OpusConversionThread(QThread):
                             self.stats.failed += 1
                             self.stats.errors.append(result.message)
                         self.log_message.emit(f"✗ {file_path.name}: {result.message}")
+            finally:
+                if not cancelled:
+                    executor.shutdown(wait=True)
             
             # Final summary
             summary = f"Converted: {self.stats.converted}, Failed: {self.stats.failed}"

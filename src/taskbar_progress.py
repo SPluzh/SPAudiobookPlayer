@@ -374,8 +374,16 @@ class TaskbarThumbnailButtons:
         ico_path = self.icons_dir / f"{name}.ico"
         if ico_path.exists():
             load_image = ctypes.windll.user32.LoadImageW
+            load_image.argtypes = [
+                wintypes.HINSTANCE,
+                wintypes.LPCWSTR,
+                wintypes.UINT,
+                ctypes.c_int,
+                ctypes.c_int,
+                wintypes.UINT,
+            ]
             load_image.restype = HICON
-            return load_image(0, str(ico_path), 1, 64, 64, 0x10)
+            return load_image(None, str(ico_path), 1, 64, 64, 0x10)
 
         # 3. Fallback to PNG via QPixmap
         png_path = self.icons_dir / f"{name}.png"
@@ -387,7 +395,10 @@ class TaskbarThumbnailButtons:
     def _destroy_hicon(self, hicon) -> None:
         """Release a Windows HICON handle."""
         if hicon and COMTYPES_AVAILABLE:
-            ctypes.windll.user32.DestroyIcon(HICON(hicon))
+            destroy_icon = ctypes.windll.user32.DestroyIcon
+            destroy_icon.argtypes = [HICON]
+            destroy_icon.restype = wintypes.BOOL
+            destroy_icon(HICON(hicon))
 
     def _button_specs(self):
         """Return (button_id, icon_name, tooltip) tuples for all thumbnail buttons."""
