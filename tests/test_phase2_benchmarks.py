@@ -28,10 +28,14 @@ class TestPhase2Benchmarks:
             folder.mkdir()
             (folder / "01.mp3").write_bytes(b"ID3" + b"\x00" * 64)
 
-        scanner = AudiobookScanner("settings.ini")
-        scanner.db_file = db_path
-        scanner.covers_dir = tmp_path / "covers"
-        scanner.covers_dir.mkdir()
+        config_path = tmp_path / "settings.ini"
+        covers_dir = tmp_path / "covers"
+        covers_dir.mkdir()
+        config_path.write_text(
+            f"[Paths]\nlibrary={root}\ndatabase={db_path}\ncovers_dir={covers_dir}\n",
+            encoding="utf-8",
+        )
+        scanner = AudiobookScanner(str(config_path))
 
         monkeypatch.setattr(
             scanner,

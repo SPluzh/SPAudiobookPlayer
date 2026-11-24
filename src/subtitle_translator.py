@@ -561,3 +561,35 @@ class TranslationPopup(QFrame):
         parent = self.parent()
         if parent and hasattr(parent, "_apply_secondary_visibility"):
             parent._apply_secondary_visibility()
+
+    def _cleanup_workers(self):
+        """Disconnect and safely clean up active translation worker threads."""
+        for worker in list(self.active_workers):
+            try:
+                worker.finished.disconnect()
+            except TypeError:
+                pass
+            try:
+                worker.error.disconnect()
+            except TypeError:
+                pass
+            if worker.isRunning():
+                worker.requestInterruption()
+                worker.quit()
+                if not worker.wait(500):
+                    orphan_list = getattr(self, "_orphan_workers", None)
+                    if orphan_list is None:
+                        self._orphan_workers = []
+                        orphan_list = self._orphan_workers
+                    orphan_list.append(worker)
+                    super(TranslationWorker, worker).finished.connect(
+                        lambda w=worker: orphan_list.remove(w) if w in orphan_list else None
+                    )
+            try:
+                self.active_workers.remove(worker)
+            except ValueError:
+                pass
+
+    def closeEvent(self, event):
+        self._cleanup_workers()
+        super().closeEvent(event)

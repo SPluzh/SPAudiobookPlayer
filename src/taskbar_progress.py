@@ -12,7 +12,7 @@ COMTYPES_AVAILABLE = False
 if sys.platform == 'win32':
     try:
         import ctypes
-        from ctypes import POINTER, HRESULT, byref
+        from ctypes import POINTER, HRESULT, byref, wintypes
         from ctypes.wintypes import HWND, DWORD, LONG, WORD, BOOL, HBITMAP, HICON
         import comtypes
         from comtypes import IUnknown, GUID, COMMETHOD

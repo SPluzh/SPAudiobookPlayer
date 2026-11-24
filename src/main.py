@@ -1146,8 +1146,36 @@ class AudiobookPlayerWindow(QMainWindow):
         if not self.config_file.exists():
             self.create_default_settings()
 
-        config = configparser.ConfigParser()
-        config.read(self.config_file, encoding="utf-8")
+        class _SafeConfigParser(configparser.ConfigParser):
+            def getint(self, section, option, *, raw=False, vars=None, fallback=configparser._UNSET):
+                try:
+                    return super().getint(section, option, raw=raw, vars=vars, fallback=fallback)
+                except (ValueError, configparser.Error):
+                    if fallback is not configparser._UNSET:
+                        return fallback
+                    raise
+
+            def getfloat(self, section, option, *, raw=False, vars=None, fallback=configparser._UNSET):
+                try:
+                    return super().getfloat(section, option, raw=raw, vars=vars, fallback=fallback)
+                except (ValueError, configparser.Error):
+                    if fallback is not configparser._UNSET:
+                        return fallback
+                    raise
+
+            def getboolean(self, section, option, *, raw=False, vars=None, fallback=configparser._UNSET):
+                try:
+                    return super().getboolean(section, option, raw=raw, vars=vars, fallback=fallback)
+                except (ValueError, configparser.Error):
+                    if fallback is not configparser._UNSET:
+                        return fallback
+                    raise
+
+        config = _SafeConfigParser()
+        try:
+            config.read(self.config_file, encoding="utf-8")
+        except configparser.Error as e:
+            print(f"Warning: failed to parse settings.ini, using defaults: {e}")
 
         # Window Geometry Persistence
         self.window_x = config.getint("Display", "window_x", fallback=100)

@@ -1823,6 +1823,9 @@ class DatabaseManager:
         try:
             cursor = conn.cursor()
 
+            matched_old_rel = None
+            matched_new_rel = None
+
             # Resolve target audiobook_id from exact old_path if not explicitly provided
             if audiobook_id is None:
                 cursor.execute(
@@ -1832,14 +1835,48 @@ class DatabaseManager:
                 row = cursor.fetchone()
                 if row:
                     audiobook_id = row[0]
+                else:
+                    from utils import get_app_root, resolve_portable_path
+
+                    app_root = get_app_root()
+                    norm_old = os.path.normcase(os.path.normpath(old_path))
+                    cursor.execute('''
+                        SELECT af.audiobook_id, af.file_path, a.root_path
+                        FROM audiobook_files af
+                        JOIN audiobooks a ON a.id = af.audiobook_id
+                        WHERE af.file_name = ?
+                    ''', (old_name,))
+                    for cand_book_id, cand_rel_path, cand_root in cursor.fetchall():
+                        if not cand_root:
+                            continue
+                        resolved_root = resolve_portable_path(cand_root, app_root)
+                        cand_abs = os.path.normcase(
+                            os.path.normpath(str(resolved_root / cand_rel_path))
+                        )
+                        if cand_abs == norm_old:
+                            audiobook_id = cand_book_id
+                            matched_old_rel = cand_rel_path
+                            try:
+                                matched_new_rel = str(
+                                    Path(new_path).resolve().relative_to(resolved_root.resolve())
+                                )
+                            except ValueError:
+                                rel_dir = os.path.dirname(cand_rel_path)
+                                matched_new_rel = (
+                                    os.path.join(rel_dir, new_name) if rel_dir else new_name
+                                )
+                            break
 
             if audiobook_id is not None:
+                target_old_path = matched_old_rel if matched_old_rel is not None else old_path
+                target_new_path = matched_new_rel if matched_new_rel is not None else new_path
+
                 # Update exact file_path within the target audiobook
                 cursor.execute('''
                     UPDATE audiobook_files
                     SET file_path = ?, file_name = ?
                     WHERE file_path = ? AND audiobook_id = ?
-                ''', (new_path, new_name, old_path, audiobook_id))
+                ''', (target_new_path, new_name, target_old_path, audiobook_id))
 
                 # Fallback for relative paths within the same audiobook_id only
                 if cursor.rowcount == 0:

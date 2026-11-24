@@ -51,10 +51,14 @@ class TestScannerStability:
         db_path = tmp_path / "test.db"
         DatabaseManager(db_path)
 
-        scanner = AudiobookScanner("settings.ini")
-        scanner.db_file = db_path
-        scanner.covers_dir = tmp_path / "covers"
-        scanner.covers_dir.mkdir()
+        config_path = tmp_path / "settings.ini"
+        covers_dir = tmp_path / "covers"
+        covers_dir.mkdir()
+        config_path.write_text(
+            f"[Paths]\nlibrary={root}\ndatabase={db_path}\ncovers_dir={covers_dir}\n",
+            encoding="utf-8",
+        )
+        scanner = AudiobookScanner(str(config_path))
 
         monkeypatch.setattr(
             scanner,
@@ -329,3 +333,52 @@ class TestCtypesX64ABI:
         tp_src = Path(taskbar_progress.__file__).read_text(encoding="utf-8")
         assert "load_image.argtypes" in tp_src
         assert "destroy_icon.argtypes" in tp_src
+
+    def test_bass_url_and_plugin_load_flags_uint32(self):
+        if bass_player.bass is None:
+            pytest.skip("bass.dll not loaded")
+        assert bass_player.bass.BASS_PluginLoad.argtypes == [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+        ]
+        assert bass_player.bass.BASS_StreamCreateURL.argtypes == [
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+
+    def test_taskbar_load_and_destroy_hicon_calls(self, tmp_path):
+        if sys.platform != "win32" or not taskbar_progress.COMTYPES_AVAILABLE:
+            pytest.skip("Windows/comtypes only")
+        icons_dir = tmp_path / "icons"
+        icons_dir.mkdir()
+        (icons_dir / "play.ico").write_bytes(b"\x00\x00\x01\x00")
+
+        tb = taskbar_progress.TaskbarThumbnailButtons.__new__(
+            taskbar_progress.TaskbarThumbnailButtons
+        )
+        tb.icons_dir = icons_dir
+
+        fake_load = MagicMock(return_value=12345)
+        fake_destroy = MagicMock(return_value=1)
+        fake_user32 = MagicMock(LoadImageW=fake_load, DestroyIcon=fake_destroy)
+
+        with patch.object(taskbar_progress.ctypes, "windll", MagicMock(user32=fake_user32)):
+            hicon = tb._get_hicon("play")
+            assert hicon == 12345
+            assert fake_load.argtypes == [
+                wintypes.HINSTANCE,
+                wintypes.LPCWSTR,
+                wintypes.UINT,
+                ctypes.c_int,
+                ctypes.c_int,
+                wintypes.UINT,
+            ]
+            assert fake_load.restype == wintypes.HICON
+
+            tb._destroy_hicon(hicon)
+            fake_destroy.assert_called_once()
+            assert fake_destroy.argtypes == [wintypes.HICON]
+            assert fake_destroy.restype == wintypes.BOOL

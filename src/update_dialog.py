@@ -19,6 +19,8 @@ from updater import (
     UpdateCheckResult
 )
 
+_ORPHAN_DOWNLOAD_THREADS = []
+
 
 class UpdateCheckThread(QThread):
     """Background thread for checking updates"""
@@ -194,10 +196,34 @@ class UpdateDialog(QDialog):
         self.download_thread.finished.connect(self.on_download_finished)
         self.download_thread.start()
     
+    def _stop_download_thread(self):
+        """Cancel and safely detach/wait for the active download thread."""
+        thread = self.download_thread
+        if not thread:
+            return
+        if thread.isRunning():
+            thread.cancel()
+            try:
+                thread.progress.disconnect()
+            except TypeError:
+                pass
+            try:
+                thread.finished.disconnect()
+            except TypeError:
+                pass
+            if not thread.wait(2000):
+                thread.setParent(None)
+                _ORPHAN_DOWNLOAD_THREADS.append(thread)
+                thread.finished.connect(
+                    lambda *_, t=thread: _ORPHAN_DOWNLOAD_THREADS.remove(t)
+                    if t in _ORPHAN_DOWNLOAD_THREADS
+                    else None
+                )
+        self.download_thread = None
+
     def cancel_download(self):
         """Cancel the ongoing download"""
-        if self.download_thread:
-            self.download_thread.cancel()
+        self._stop_download_thread()
         self.reject()
     
     def on_download_progress(self, percent: float, status: str):
@@ -226,7 +252,11 @@ class UpdateDialog(QDialog):
         def on_apply_progress(status=""):
             pass
         
-        success = apply_update(zip_path, progress_callback=on_apply_progress)
+        success = apply_update(
+            zip_path,
+            progress_callback=on_apply_progress,
+            expected_sha256=getattr(self.update_info, "expected_sha256", None),
+        )
         
         if success:
             self.progress_label.setText(tr("updater.restart_required"))
@@ -255,6 +285,10 @@ class UpdateDialog(QDialog):
     
     def reject(self):
         """Handle dialog rejection (cancel download if active)"""
-        if self.download_thread and self.download_thread.isRunning():
-            self.download_thread.cancel()
+        self._stop_download_thread()
         super().reject()
+
+    def closeEvent(self, event):
+        """Ensure active download thread is cancelled/detached before closing."""
+        self._stop_download_thread()
+        super().closeEvent(event)

@@ -2432,6 +2432,45 @@ class AudiobookScanner:
         if extras:
             self._log(f"    {' '.join(extras)}")
 
+    def mark_missing_roots_unavailable(self, active_root_paths) -> int:
+        """Mark audiobooks from roots absent in active_root_paths as unavailable."""
+        app_root = get_app_root()
+        active_norms = set()
+        for rp in (active_root_paths or []):
+            if not rp:
+                continue
+            resolved = resolve_portable_path(rp, app_root)
+            active_norms.add(os.path.normcase(os.path.normpath(str(resolved))))
+            active_norms.add(os.path.normcase(os.path.normpath(str(rp))))
+
+        updated = 0
+        try:
+            with sqlite3.connect(self.db_file) as conn:
+                c = conn.cursor()
+                c.execute(
+                    "SELECT DISTINCT root_path FROM audiobooks WHERE root_path IS NOT NULL AND root_path != ''"
+                )
+                db_roots = [row[0] for row in c.fetchall()]
+                for db_root in db_roots:
+                    resolved_db = resolve_portable_path(db_root, app_root)
+                    norm_resolved = os.path.normcase(os.path.normpath(str(resolved_db)))
+                    norm_raw = os.path.normcase(os.path.normpath(str(db_root)))
+                    if norm_resolved not in active_norms and norm_raw not in active_norms:
+                        c.execute(
+                            "UPDATE audiobooks SET is_available = 0 WHERE root_path = ?",
+                            (db_root,),
+                        )
+                        updated += c.rowcount
+                if not active_norms:
+                    c.execute(
+                        "UPDATE audiobooks SET is_available = 0 WHERE root_path IS NULL OR root_path = ''"
+                    )
+                    updated += c.rowcount
+                conn.commit()
+        except Exception as e:
+            self._log_error(f"Database error marking missing roots unavailable: {e}")
+        return updated
+
     def scan_directory(self, root_path, subfolder_path=None, verbose=False, force_rescan=False, clear_covers_cache=True):
         """Perform recursive directory scanning for audiobooks"""
         start_time = time.time()
@@ -2444,6 +2483,17 @@ class AudiobookScanner:
         
         if not root.exists():
             self._log_error(self.tr("scanner.error_not_exists"))
+            if not subfolder_path:
+                try:
+                    with sqlite3.connect(self.db_file) as conn:
+                        c = conn.cursor()
+                        c.execute(
+                            "UPDATE audiobooks SET is_available = 0 WHERE root_path IN (?, ?)",
+                            (root_str, abs_root_str),
+                        )
+                        conn.commit()
+                except Exception as e:
+                    self._log_error(f"Database error marking missing root unavailable: {e}")
             return 0
         
         subfolder = None
@@ -2561,12 +2611,18 @@ class AudiobookScanner:
             # Reset availability for all books before scanning
             if subfolder:
                 subfolder_rel = str(subfolder.relative_to(root))
+                escaped_sub = (
+                    subfolder_rel.replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_")
+                )
+                escaped_sep = os.sep.replace("\\", "\\\\")
                 c.execute("""
                     UPDATE audiobooks 
                     SET is_available = 0 
                     WHERE (root_path IN (?, ?) OR root_path IS NULL OR root_path = '')
-                      AND (path = ? OR path LIKE ?)
-                """, (root_str, abs_root_str, subfolder_rel, subfolder_rel + os.sep + '%'))
+                      AND (path = ? OR path LIKE ? ESCAPE '\\')
+                """, (root_str, abs_root_str, subfolder_rel, escaped_sub + escaped_sep + '%'))
             else:
                 c.execute("""
                     UPDATE audiobooks 

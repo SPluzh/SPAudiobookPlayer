@@ -132,7 +132,7 @@ if bass:
     bass.BASS_ChannelRemoveFX.restype = c_bool
     bass.BASS_FXSetParameters.argtypes = [c_int, c_void_p]
     bass.BASS_FXSetParameters.restype = c_bool
-    bass.BASS_PluginLoad.argtypes = [c_void_p, c_int]
+    bass.BASS_PluginLoad.argtypes = [c_void_p, ctypes.c_uint32]
     bass.BASS_PluginLoad.restype = c_int
     bass.BASS_PluginFree.argtypes = [c_int]
     bass.BASS_PluginFree.restype = c_bool
@@ -148,7 +148,7 @@ if bass:
     bass.BASS_ChannelSetSync.restype = c_int
     bass.BASS_SetConfig.argtypes = [c_int, c_int]
     bass.BASS_SetConfig.restype = c_bool
-    bass.BASS_StreamCreateURL.argtypes = [c_void_p, c_int, c_int, c_void_p, c_void_p]
+    bass.BASS_StreamCreateURL.argtypes = [c_void_p, c_int, ctypes.c_uint32, c_void_p, c_void_p]
     bass.BASS_StreamCreateURL.restype = c_int
     bass.BASS_StreamGetFilePosition.argtypes = [c_int, c_int]
     bass.BASS_StreamGetFilePosition.restype = ctypes.c_uint64

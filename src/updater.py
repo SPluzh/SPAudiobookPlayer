@@ -510,8 +510,8 @@ chcp 65001 >nul 2>&1
 setlocal ENABLEDELAYEDEXPANSION
 
 {defaults_block}
-set "PID_FILE=%STAGING_DIR%\\_update_pid.txt"
-set "LOG_FILE=%STAGING_DIR%\\update.log"
+set "PID_FILE=!STAGING_DIR!\\_update_pid.txt"
+set "LOG_FILE=!STAGING_DIR!\\update.log"
 
 echo [%DATE% %TIME%] Starting update > "!LOG_FILE!"
 

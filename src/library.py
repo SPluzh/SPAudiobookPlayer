@@ -333,6 +333,7 @@ class ScannerThread(QThread):
                         clear_covers_cache=True,
                     )
             else:
+                scanner.mark_missing_roots_unavailable(self.root_paths)
                 for idx, path in enumerate(self.root_paths):
                     if len(self.root_paths) > 1:
                         print("\n" + "=" * 70)
