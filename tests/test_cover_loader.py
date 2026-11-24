@@ -39,24 +39,24 @@ def test_cover_loader_non_square(temp_dir):
             
     loader.cover_loaded.connect(on_cover_loaded)
     loader.start()
-    
-    # 4. Queue loads
-    physical_size = 150
-    loader.queue_load(str(landscape_path), physical_size)
-    loader.queue_load(str(portrait_path), physical_size)
-    
-    # Run event loop to wait for loads
-    loop = QEventLoop()
-    # Failsafe timeout
-    timer = QTimer()
-    timer.timeout.connect(loop.quit)
-    timer.start(5000)
-    
-    loop.exec()
-    
-    # Stop loader
-    loader.stop()
-    loader.wait()
+    try:
+        # 4. Queue loads
+        physical_size = 150
+        loader.queue_load(str(landscape_path), physical_size)
+        loader.queue_load(str(portrait_path), physical_size)
+
+        # Run event loop to wait for loads
+        loop = QEventLoop()
+        # Failsafe timeout
+        timer = QTimer()
+        timer.timeout.connect(loop.quit)
+        timer.start(5000)
+
+        loop.exec()
+    finally:
+        # Stop loader cleanly even on timeout or error
+        loader.stop()
+        loader.wait()
     
     # 5. Assertions
     assert "landscape_cover.png" in loaded_results

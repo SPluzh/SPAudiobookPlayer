@@ -7,7 +7,6 @@ from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QTex
 from PyQt6.QtCore import Qt, pyqtSignal, QPoint, QTimer, QRect
 from PyQt6.QtGui import QTextCursor, QTextCharFormat, QColor
 from translations import tr
-from subtitle_translator import TranslationPopup
 from utils import get_icon
 
 
@@ -280,8 +279,8 @@ class SubtitlePanel(QWidget):
         self.translation_on_hover = True
         self.autoscroll = True
         
-        # Instantiate Translation Popup
-        self.translation_popup = TranslationPopup(self)
+        # Lazy-initialized Translation Popup (avoids importing subtitle_translator/urllib at startup)
+        self._translation_popup = None
         self.browser.wordHovered.connect(self._on_word_hovered)
         self.browser.selectionSelected.connect(self._on_selection_selected)
         self.browser.hoverCleared.connect(self._on_hover_cleared)
@@ -339,6 +338,13 @@ class SubtitlePanel(QWidget):
 
         self.update_texts()
 
+    @property
+    def translation_popup(self):
+        if self._translation_popup is None:
+            from subtitle_translator import TranslationPopup
+            self._translation_popup = TranslationPopup(self)
+        return self._translation_popup
+
     def _on_word_hovered(self, word, global_pos):
         self.translation_popup.hide_timer.stop()
         self.translation_popup.show_translation(word, target_lang=self.translation_target_lang, provider=self.translation_provider, anchor_pos=global_pos)
@@ -348,7 +354,8 @@ class SubtitlePanel(QWidget):
         self.translation_popup.show_translation(text, target_lang=self.translation_target_lang, provider=self.translation_provider, anchor_pos=global_pos)
 
     def _on_hover_cleared(self):
-        self.translation_popup.hide_timer.start(500)
+        if self._translation_popup is not None:
+            self._translation_popup.hide_timer.start(500)
 
     def _on_browser_entered(self):
         if self.translation_on_hover and self.autoscroll:

@@ -1,6 +1,9 @@
 import json
+import re
 from pathlib import Path
 from typing import Dict, Optional, List, Tuple
+
+_LANG_NAME_RE = re.compile(r'"language_name"\s*:\s*"([^"]+)"')
 
 class Language:
     """Supported application languages (constants for backward compatibility)"""
@@ -12,7 +15,9 @@ class TranslationManager:
     
     _instance = None
     _translations: Dict[str, Dict[str, str]] = {}
+    _translation_files: Dict[str, Path] = {}
     _language_names: Dict[str, str] = {}
+    _language_names_loaded: bool = False
     _current_language = Language.ENGLISH
     
     def __new__(cls):
@@ -23,7 +28,7 @@ class TranslationManager:
         return cls._instance
     
     def __init__(self):
-        """Initialize and load translations"""
+        """Initialize translation index (individual language files are loaded lazily on demand)"""
         if self._initialized:
             return
         self._initialized = True
@@ -31,38 +36,64 @@ class TranslationManager:
         self.load_translations()
     
     def load_translations(self):
-        """Load all available translation files form the directory"""
+        """Index all available translation files without eagerly parsing every JSON file"""
         self._translations = {}
+        self._translation_files = {}
         self._language_names = {}
+        self._language_names_loaded = False
         
         # Ensure directory exists
         if not self.translations_dir.exists():
             print(f"Translations directory not found: {self.translations_dir}")
             return
 
-        # Scan for all .json files
+        # Scan for all .json files (fast directory scan only)
         for file_path in self.translations_dir.glob("*.json"):
             if file_path.name == "missing_keys.json":
                 continue
-                
-            lang_code = file_path.stem  # e.g. "en" from "en.json"
+            self._translation_files[file_path.stem] = file_path
+
+    def _ensure_language_loaded(self, lang_code: str):
+        """Load a single language JSON file on demand if not already cached"""
+        if lang_code in self._translations:
+            return
+        file_path = self._translation_files.get(lang_code)
+        if file_path is None:
+            self._translations[lang_code] = {}
+            return
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                self._translations[lang_code] = data
+                self._language_names[lang_code] = data.get("language_name", lang_code)
+        except Exception as e:
+            print(f"Error loading translation {lang_code}: {e}")
+            self._translations[lang_code] = {}
+            self._language_names.setdefault(lang_code, lang_code)
+
+    def _ensure_language_names_loaded(self):
+        """Populate display names for all available languages without full JSON parsing"""
+        if self._language_names_loaded:
+            return
+        for lang_code, file_path in self._translation_files.items():
+            if lang_code in self._language_names:
+                continue
             try:
-                with open(file_path, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-                    self._translations[lang_code] = data
-                    
-                    # Extract language name or fallback to code
-                    lang_name = data.get("language_name", lang_code)
-                    self._language_names[lang_code] = lang_name
-            except Exception as e:
-                print(f"Error loading translation {lang_code}: {e}")
-                self._translations[lang_code] = {}
+                with open(file_path, 'rb') as f:
+                    head = f.read(512).decode('utf-8', errors='ignore')
+                m = _LANG_NAME_RE.search(head)
+                if m:
+                    self._language_names[lang_code] = m.group(1)
+                else:
+                    self._ensure_language_loaded(lang_code)
+                    self._language_names.setdefault(lang_code, lang_code)
+            except Exception:
                 self._language_names[lang_code] = lang_code
+        self._language_names_loaded = True
 
     def get_available_languages(self) -> List[Tuple[str, str]]:
         """Return a list of (code, name) tuples for all available languages"""
-        # Sort by name for display? Or maybe put English/Russian first?
-        # Let's sort alphabetically by name for now
+        self._ensure_language_names_loaded()
         langs = list(self._language_names.items())
         langs.sort(key=lambda x: x[1])
         return langs
@@ -77,6 +108,7 @@ class TranslationManager:
     
     def translate(self, key: str, default: Optional[str] = None) -> str:
         """Get translated string by key (supports nested keys via dot)"""
+        self._ensure_language_loaded(self._current_language)
         lang_dict = self._translations.get(self._current_language, {})
         
         # Support nested keys via dot notation
@@ -103,6 +135,7 @@ class TranslationManager:
         if value is None or not isinstance(value, str):
             # Fallback to English if translation not found
             if self._current_language != Language.ENGLISH:
+                self._ensure_language_loaded(Language.ENGLISH)
                 en_dict = self._translations.get(Language.ENGLISH, {})
                 value = en_dict
                 for k in keys:

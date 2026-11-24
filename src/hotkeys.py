@@ -36,34 +36,44 @@ class HotKeyManager(QObject):
     Manages application-wide hotkeys and global multimedia keys.
     """
 
-    def __init__(self, window):
+    def __init__(self, window, defer_global: bool = False):
         """
         Initialize the hotkey manager.
 
         Args:
             window: The main application window (AudiobookPlayerWindow)
+            defer_global: If True, skip register_global_hotkeys() until called explicitly
+                          (avoids forcing native HWND creation before window.show()).
         """
         super().__init__()
         self.window = window
+        self._global_hotkeys_registered = False
         self.setup_shortcuts()
-        self.register_global_hotkeys()
+        if not defer_global:
+            self.register_global_hotkeys()
 
     def register_global_hotkeys(self):
         """Registers multimedia keys as global hotkeys to work even when not in focus."""
+        if self._global_hotkeys_registered:
+            return
         hwnd = int(self.window.winId())
         # We don't check results here to avoid crashing if another app already registered them
         user32.RegisterHotKey(hwnd, HOTKEY_ID_PLAY_PAUSE, 0, VK_MEDIA_PLAY_PAUSE)
         user32.RegisterHotKey(hwnd, HOTKEY_ID_NEXT, 0, VK_MEDIA_NEXT_TRACK)
         user32.RegisterHotKey(hwnd, HOTKEY_ID_PREV, 0, VK_MEDIA_PREV_TRACK)
         user32.RegisterHotKey(hwnd, HOTKEY_ID_STOP, 0, VK_MEDIA_STOP)
+        self._global_hotkeys_registered = True
 
     def unregister_all(self):
         """Unregisters all global hotkeys."""
+        if not self._global_hotkeys_registered:
+            return
         hwnd = int(self.window.winId())
         user32.UnregisterHotKey(hwnd, HOTKEY_ID_PLAY_PAUSE)
         user32.UnregisterHotKey(hwnd, HOTKEY_ID_NEXT)
         user32.UnregisterHotKey(hwnd, HOTKEY_ID_PREV)
         user32.UnregisterHotKey(hwnd, HOTKEY_ID_STOP)
+        self._global_hotkeys_registered = False
 
     def setup_shortcuts(self):
         """

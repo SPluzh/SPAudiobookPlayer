@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.43]
+- **Performance**: Significantly faster application startup by optimizing font resolution, loading audio plugins and translations on demand, and deferring non-critical initialization until after the main window appears.
+
 ## [1.8.42]
 - **Storage & Portable**: Fixed library detection after moving folders, improved portable cover paths, and fixed update installer reliability.
 

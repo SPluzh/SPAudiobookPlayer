@@ -1,5 +1,3 @@
-import urllib.request
-import urllib.parse
 import json
 import logging
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QLabel, QHBoxLayout, QPushButton
@@ -33,6 +31,9 @@ class TranslationWorker(QThread):
             return
 
         import ssl
+        import urllib.error
+        import urllib.parse
+        import urllib.request
         context = ssl._create_unverified_context()
 
         try:

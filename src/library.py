@@ -83,14 +83,7 @@ from utils import (
     format_size,
     OutputCapture,
 )
-from search_utils import smart_search
-from scanner import AudiobookScanner
-from tags_dialog import TagManagerDialog
 from styles import StyleManager
-
-
-from metadata_dialog import MetadataEditDialog
-from opus_dialog import OpusConversionDialog
 from library_utils import (
     NESTING_COLORS,
     get_placeholder_folder_rect,
@@ -307,6 +300,7 @@ class ScannerThread(QThread):
             old_stdout = sys.stdout
             sys.stdout = OutputCapture(self.progress)
 
+            from scanner import AudiobookScanner
             scanner = AudiobookScanner(
                 "settings.ini"
             )  # AudiobookScanner handles resources/ internally
@@ -1930,6 +1924,7 @@ class LibraryWidget(QWidget):
                     searchables = [s for s in searchables if s]
                     combined_search_text = " ".join(searchables)
 
+                    from search_utils import smart_search
                     text_match = smart_search(search_text, combined_search_text)
 
                 child.setHidden(not (status_match and text_match))
@@ -2338,6 +2333,7 @@ class LibraryWidget(QWidget):
             window.apply_blur()
 
         try:
+            from opus_dialog import OpusConversionDialog
             print("[DEBUG] Initializing OpusConversionDialog")
             dialog = OpusConversionDialog(
                 parent=self,
@@ -2515,6 +2511,7 @@ class LibraryWidget(QWidget):
         mass_mode = getattr(self.tree, "mass_selection_mode", False)
         is_batch = mass_mode and path in selected_paths and len(selected_paths) > 1
 
+        from tags_dialog import TagManagerDialog
         if is_batch:
             audiobook_ids = []
             for p in selected_paths:
@@ -2582,6 +2579,7 @@ class LibraryWidget(QWidget):
         mass_mode = getattr(self.tree, "mass_selection_mode", False)
         is_batch = mass_mode and path in selected_paths and len(selected_paths) > 1
 
+        from metadata_dialog import MetadataEditDialog
         if is_batch:
             batch_books = []
             for p in selected_paths:

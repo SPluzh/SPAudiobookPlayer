@@ -260,10 +260,20 @@ class BassPlayer:
             bass.BASS_SetConfig(BASS_CONFIG_NET_PREBUF, 0)      # 0% pre-buffer (return immediately after connection)
             bass.BASS_SetConfig(BASS_CONFIG_NET_TIMEOUT, 10000)  # 10s timeout
 
-            # Load plugins (OPUS, AAC/M4B, FLAC, APE)
+            # Plugins (OPUS, AAC/M4B, FLAC, APE) are loaded lazily on demand to speed up startup
             self.plugins = {}
-            for plugin in ["bassopus.dll", "bass_aac.dll", "bassflac.dll", "bassape.dll"]:
-                self._load_plugin(plugin)
+            self._all_plugins_loaded = False
+
+    _ALL_PLUGINS = ("bassopus.dll", "bass_aac.dll", "bassflac.dll", "bassape.dll")
+    _EXT_PLUGIN_MAP = {
+        ".opus": "bassopus.dll",
+        ".aac": "bass_aac.dll",
+        ".m4a": "bass_aac.dll",
+        ".m4b": "bass_aac.dll",
+        ".mp4": "bass_aac.dll",
+        ".flac": "bassflac.dll",
+        ".ape": "bassape.dll",
+    }
 
     def _sync_callback(self, handle, channel, data, user):
         """Called by BASS when stream reaches the end"""
@@ -272,12 +282,31 @@ class BassPlayer:
 
     def _load_plugin(self, filename: str):
         """Helper to load a BASS plugin"""
+        if not self.initialized or filename in self.plugins:
+            return
         plugin_path = os.path.join(os.path.dirname(__file__), "resources/bin", filename)
         if os.path.exists(plugin_path):
             path_bytes = plugin_path.encode('utf-16le') + b'\x00\x00'
             hplugin = bass.BASS_PluginLoad(path_bytes, BASS_PLUGIN_UNICODE)
             if hplugin:
                 self.plugins[filename] = hplugin
+
+    def ensure_plugin_for_file(self, filepath: str):
+        """Load the BASS plugin matching the file extension, if any."""
+        if not self.initialized or self._all_plugins_loaded:
+            return
+        ext = os.path.splitext(filepath)[1].lower()
+        plugin = self._EXT_PLUGIN_MAP.get(ext)
+        if plugin:
+            self._load_plugin(plugin)
+
+    def ensure_all_plugins_loaded(self):
+        """Ensure all BASS format plugins are loaded."""
+        if not self.initialized or self._all_plugins_loaded:
+            return
+        for plugin in self._ALL_PLUGINS:
+            self._load_plugin(plugin)
+        self._all_plugins_loaded = True
 
     def _mono_dsp_callback(self, handle, channel, buffer, length, user):
         """DSP callback to mix stereo to mono in real-time"""
@@ -332,10 +361,18 @@ class BassPlayer:
             return False
         else:
             self._invalidate_pending_url_load()
+            self.ensure_plugin_for_file(filepath)
             # Try to load file directly
             path_bytes = filepath.encode('utf-16le') + b'\x00\x00'
             flags0 = BASS_STREAM_DECODE | BASS_UNICODE | BASS_SAMPLE_FLOAT
             self.chan0 = bass.BASS_StreamCreateFile(False, path_bytes, 0, 0, flags0)
+
+            # If loading failed with BASS_ERROR_FILEFORM and not all plugins are loaded yet,
+            # load remaining plugins and retry before falling back to FFmpeg
+            if self.chan0 == 0 and not self._all_plugins_loaded:
+                if bass.BASS_ErrorGetCode() == 41:
+                    self.ensure_all_plugins_loaded()
+                    self.chan0 = bass.BASS_StreamCreateFile(False, path_bytes, 0, 0, flags0)
 
             # If loading failed, check for BASS_ERROR_FILEFORM (41) and try FFmpeg fallback
             if self.chan0 == 0:
@@ -473,6 +510,7 @@ class BassPlayer:
         self._on_url_ready_cb = on_ready
         self._on_url_error_cb = on_error
         self.is_streaming = True
+        self.ensure_all_plugins_loaded()
 
         flags0 = BASS_STREAM_DECODE | BASS_SAMPLE_FLOAT
         thread = StreamLoadThread(url, flags0)

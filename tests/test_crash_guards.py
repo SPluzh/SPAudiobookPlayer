@@ -7,7 +7,7 @@ def test_append_to_crash_log_and_rotation(tmp_path, monkeypatch):
     """Verify _append_to_crash_log writes entries and rotates oversized logs."""
     import main as main_mod
 
-    monkeypatch.setattr(main_mod, "get_base_path", lambda: tmp_path)
+    monkeypatch.setattr(main_mod, "get_data_dir", lambda: data_dir)
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     crash_log = data_dir / "crash.log"
@@ -31,7 +31,9 @@ def test_setup_crash_guards_installs_hooks(tmp_path, monkeypatch):
     import main as main_mod
     from PyQt6.QtCore import qInstallMessageHandler
 
-    monkeypatch.setattr(main_mod, "get_base_path", lambda: tmp_path)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(main_mod, "get_data_dir", lambda: data_dir)
 
     orig_excepthook = sys.excepthook
     orig_thread_hook = threading.excepthook
@@ -59,7 +61,9 @@ def test_safe_application_notify_catches_exception(tmp_path, monkeypatch):
     from PyQt6.QtCore import QEvent, QObject
     from PyQt6.QtWidgets import QApplication
 
-    monkeypatch.setattr(main_mod, "get_base_path", lambda: tmp_path)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(main_mod, "get_data_dir", lambda: data_dir)
 
     def raising_notify(self, receiver, event):
         raise RuntimeError("boom in Qt event")

@@ -68,7 +68,6 @@ from PyQt6.QtGui import (
 from bass_player import BassPlayer
 from database import DatabaseManager
 from styles import StyleManager
-from taskbar_progress import TaskbarProgress, TaskbarThumbnailButtons
 import ctypes
 from ctypes import wintypes
 from hotkeys import HotKeyManager
@@ -133,6 +132,30 @@ PLAYER_BUTTON_WIDTHS = {
     "mono": 40,
 }
 PLAYER_BUTTON_SPACING = 5
+
+
+class _DeferredTaskbarProgress:
+    """Lightweight placeholder until taskbar_progress (comtypes) is lazily initialized."""
+
+    taskbar = None
+
+    def set_hwnd(self, hwnd: int):
+        pass
+
+    def set_normal(self):
+        pass
+
+    def set_paused(self):
+        pass
+
+    def update_for_playback(self, *args, **kwargs):
+        pass
+
+    def refresh_state(self):
+        pass
+
+    def clear(self):
+        pass
 
 
 class AudiobookPlayerWindow(QMainWindow):
@@ -230,7 +253,7 @@ class AudiobookPlayerWindow(QMainWindow):
         self.playback_controller.on_status_update = self._on_playback_status
         self.status_requested.connect(self.statusBar().showMessage)
 
-        self.taskbar_progress = TaskbarProgress()
+        self.taskbar_progress = _DeferredTaskbarProgress()
 
         # UI Presentation Delegate Initialization
         self.delegate = None
@@ -261,12 +284,11 @@ class AudiobookPlayerWindow(QMainWindow):
         self.setup_menu()
         self.connect_signals()
 
-        # Initialize hotkey manager for keyboard shortcuts and multimedia keys
-        self.hotkey_manager = HotKeyManager(self)
+        # Initialize hotkey manager (defer global HWND registration until after window.show())
+        self.hotkey_manager = HotKeyManager(self, defer_global=True)
 
-        # Data hydration and session recovery
+        # Data hydration (session recovery is deferred to _post_show_init so window appears immediately)
         self.library_widget.load_audiobooks()
-        self.restore_last_session()
 
         # Periodic UI synchronization timer (e.g., for playback position)
         self.timer = QTimer()
@@ -344,6 +366,11 @@ class AudiobookPlayerWindow(QMainWindow):
         # Enable Drag and Drop
         self.setAcceptDrops(True)
         self._initial_reveal_done = False
+        self._post_show_init_done = False
+
+        # Deferred post-show initialization (session restore, global hotkeys, taskbar COM, remaining BASS plugins)
+        QTimer.singleShot(0, self._post_show_init)
+        QTimer.singleShot(150, self._init_taskbar_integration)
 
         # Auto-check for updates on startup (delayed)
         QTimer.singleShot(3000, self.check_for_updates_auto)
@@ -1825,8 +1852,11 @@ class AudiobookPlayerWindow(QMainWindow):
             start_offset = self.playback_controller.files_list[
                 self.playback_controller.current_file_index
             ].get("start_offset", 0)
+        pos = self.player.get_position()
+        if not isinstance(pos, (int, float)):
+            pos = 0.0
         config["LastSession"]["last_position"] = str(
-            max(start_offset, self.player.get_position())
+            max(start_offset, pos)
         )
 
         if "Display" not in config:
@@ -2575,29 +2605,72 @@ class AudiobookPlayerWindow(QMainWindow):
         # Trigger an immediate viewport update to reflect the changed play/pause status in the overlay
         self.library_widget.tree.viewport().update()
 
+    def _post_show_init(self):
+        """Run non-blocking post-show initialization: global hotkeys and last session restoration."""
+        if getattr(self, "_post_show_init_done", False):
+            return
+        self._post_show_init_done = True
+
+        if hasattr(self, "hotkey_manager") and self.hotkey_manager:
+            self.hotkey_manager.register_global_hotkeys()
+
+        self.restore_last_session()
+
+        if self.playback_controller.current_audiobook_path and not getattr(self, "_initial_reveal_done", False):
+            self._initial_reveal_done = True
+            self.reveal_current_audiobook()
+
+    def _init_taskbar_integration(self):
+        """Lazily import comtypes/taskbar_progress and attach taskbar controls after window is visible."""
+        if hasattr(self, "player") and self.player and hasattr(self.player, "ensure_all_plugins_loaded"):
+            self.player.ensure_all_plugins_loaded()
+
+        if not isinstance(getattr(self, "taskbar_progress", None), _DeferredTaskbarProgress):
+            return
+        try:
+            from taskbar_progress import TaskbarProgress, TaskbarThumbnailButtons
+
+            self.taskbar_progress = TaskbarProgress()
+            hwnd = int(self.winId())
+            self.taskbar_progress.set_hwnd(hwnd)
+
+            if self.taskbar_progress.taskbar:
+                self.thumbnail_buttons = TaskbarThumbnailButtons(
+                    self.taskbar_progress.taskbar, hwnd, self.icons_dir
+                )
+                QTimer.singleShot(850, self.thumbnail_buttons.add_buttons)
+                self.thumbnail_buttons.update_play_state(self.player.is_playing())
+        except Exception as e:
+            print(f"Failed to lazily initialize taskbar integration: {e}")
+
     def showEvent(self, event):
         """Integrate with the Windows shell upon window display, configuring taskbar progress and thumbnail control buttons"""
         super().showEvent(event)
 
-        # Link the system window handle to the taskbar progress manager
-        hwnd = int(self.winId())
-        self.taskbar_progress.set_hwnd(hwnd)
+        if not isinstance(self.taskbar_progress, _DeferredTaskbarProgress):
+            # Link the system window handle to the taskbar progress manager
+            hwnd = int(self.winId())
+            self.taskbar_progress.set_hwnd(hwnd)
 
-        # Initialize taskbar overlay controls
-        if self.taskbar_progress.taskbar:
-            self.thumbnail_buttons = TaskbarThumbnailButtons(
-                self.taskbar_progress.taskbar, hwnd, self.icons_dir
-            )
-            # Defer button addition to ensure the window is fully registered with the taskbar
-            QTimer.singleShot(1000, self.thumbnail_buttons.add_buttons)
+            # Initialize taskbar overlay controls
+            if self.taskbar_progress.taskbar:
+                from taskbar_progress import TaskbarThumbnailButtons
 
-            # Synchronize initial visual state
-            self.thumbnail_buttons.update_play_state(self.player.is_playing())
+                self.thumbnail_buttons = TaskbarThumbnailButtons(
+                    self.taskbar_progress.taskbar, hwnd, self.icons_dir
+                )
+                # Defer button addition to ensure the window is fully registered with the taskbar
+                QTimer.singleShot(1000, self.thumbnail_buttons.add_buttons)
+
+                # Synchronize initial visual state
+                self.thumbnail_buttons.update_play_state(self.player.is_playing())
 
         if not getattr(self, "_initial_reveal_done", False):
-            self._initial_reveal_done = True
             if self.playback_controller.current_audiobook_path:
+                self._initial_reveal_done = True
                 QTimer.singleShot(0, self.reveal_current_audiobook)
+            elif getattr(self, "_post_show_init_done", False) or not isinstance(self.taskbar_progress, _DeferredTaskbarProgress):
+                self._initial_reveal_done = True
 
     def refresh_audiobook_in_tree(self):
         """Trigger a metadata refresh for the active audiobook's visual representation in the library tree"""
@@ -2636,12 +2709,15 @@ class AudiobookPlayerWindow(QMainWindow):
         if self.player.chan == 0:
             return
 
+        files_list = self.playback_controller.files_list
+        idx = self.playback_controller.current_file_index
+        if not files_list or not (0 <= idx < len(files_list)):
+            return
+
         pos = self.player.get_position()
         duration = self.player.get_duration()
 
-        current_file_info = self.playback_controller.files_list[
-            self.playback_controller.current_file_index
-        ]
+        current_file_info = files_list[idx]
         start_offset = current_file_info.get("start_offset", 0)
         chapter_duration = current_file_info.get("duration", duration)
 

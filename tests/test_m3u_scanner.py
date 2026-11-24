@@ -219,8 +219,13 @@ def test_process_playlist_multiple_m3u(mock_scanner, temp_dir):
         assert "Collection" in row[1]
     conn.close()
 
-def test_process_playlist_single_non_generic_with_subdirs(mock_scanner, temp_dir):
+def test_process_playlist_single_non_generic_with_subdirs(mock_scanner, temp_dir, monkeypatch):
     """A single non-generic M3U file in a directory with subdirectories is processed under its file path"""
+    monkeypatch.setattr(
+        mock_scanner,
+        "_get_url_duration_fast",
+        lambda url: {"duration": 120.0, "size": 1000000, "bitrate": 128000, "codec": "mp3", "container": "mp3", "is_vbr": False},
+    )
     folder = temp_dir / "Category"
     folder.mkdir()
     

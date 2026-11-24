@@ -1186,6 +1186,21 @@ class TestM3UNetworkAndUNCPaths:
 
         monkeypatch.setattr(Path, "resolve", fake_resolve)
 
+        orig_exists = Path.exists
+        orig_is_file = Path.is_file
+        orig_is_dir = Path.is_dir
+
+        def _map_unc(p):
+            s = str(p)
+            if s.startswith(unc_prefix):
+                rel_part = s[len(unc_prefix):].lstrip("\\/")
+                return temp_dir / rel_part
+            return None
+
+        monkeypatch.setattr(Path, "exists", lambda self: orig_exists(_map_unc(self) or self))
+        monkeypatch.setattr(Path, "is_file", lambda self: orig_is_file(_map_unc(self) or self))
+        monkeypatch.setattr(Path, "is_dir", lambda self: orig_is_dir(_map_unc(self) or self))
+
         try:
             count = mock_scanner.scan_directory(str(temp_dir))
             assert count == 2
