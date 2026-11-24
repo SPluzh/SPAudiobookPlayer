@@ -83,13 +83,56 @@ class TestPhase3BBassPlayer:
 
     @pytest.mark.xfail(reason="Phase 3B #60: temp .opus file leaked when FFmpeg fallback fails")
     def test_temp_opus_cleaned_up_on_ffmpeg_failure(self, tmp_path, monkeypatch):
-        src_text = Path("src/bass_player.py").read_text(encoding="utf-8")
-        # Check that temp_opus_path / temp_file is unlinked in failure/except/else branch
-        assert "temp_opus" in src_text
-        # Specifically verify cleanup on non-zero returncode or exception around line 418-438
-        lines = src_text.splitlines()[410:445]
-        block = "\n".join(lines)
-        assert "unlink" in block or "os.remove" in block
+        import subprocess
+        temp_dir = tmp_path / "temp"
+        temp_dir.mkdir()
+        fake_ffmpeg = tmp_path / "ffmpeg.exe"
+        fake_ffmpeg.write_bytes(b"exe")
+        input_audio = tmp_path / "book.opus"
+        input_audio.write_bytes(b"OggS" + b"\x00" * 32)
+
+        player = BassPlayer.__new__(BassPlayer)
+        player.chan = 0
+        player.chan0 = 0
+        player.has_fx = False
+        player.temp_file = None
+        player.is_url = False
+        player.vst_handles = []
+        player.compressor_handle = 0
+        player.deesser_handle = 0
+        player.mono_dsp_handle = 0
+        player.noise_suppression_handle = 0
+        player.config_path = str(tmp_path / "settings.ini")
+        (tmp_path / "settings.ini").write_text(f"[Paths]\nffmpeg_path={fake_ffmpeg}\n", encoding="utf-8")
+
+        monkeypatch.setattr(bp_mod, "get_base_path", lambda: tmp_path, raising=False)
+        monkeypatch.setattr(bp_mod, "get_user_data_path", lambda: tmp_path, raising=False)
+        monkeypatch.setattr(player, "_get_startupinfo", lambda: None, raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_StreamCreateFile", lambda *a: 0, raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_StreamFree", lambda *a: True, raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_ErrorGetCode", lambda: 0, raising=False)
+        monkeypatch.setattr("tempfile.gettempdir", lambda: str(temp_dir))
+
+        created_temps = []
+        orig_mkstemp = __import__("tempfile").mkstemp
+
+        def tracking_mkstemp(*args, **kwargs):
+            fd, path = orig_mkstemp(*args, **kwargs)
+            created_temps.append(Path(path))
+            return fd, path
+
+        monkeypatch.setattr("tempfile.mkstemp", tracking_mkstemp)
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda *a, **kw: (_ for _ in ()).throw(subprocess.CalledProcessError(1, "ffmpeg")),
+        )
+
+        result = player.load(str(input_audio))
+        assert result is False
+        assert created_temps, "Expected FFmpeg fallback to create a temp .opus file"
+        for p in created_temps:
+            assert not p.exists(), f"Temp .opus file {p} leaked after FFmpeg failure"
 
 
 class TestPhase3BPlayerHotkeysTaskbarTracker:
@@ -124,7 +167,7 @@ class TestPhase3BPlayerHotkeysTaskbarTracker:
     @pytest.mark.xfail(reason="Phase 3B #35: ListeningTracker counts pauses <30s and uses datetime.now() instead of monotonic")
     def test_listening_tracker_does_not_count_pause_time(self, tmp_path, monkeypatch):
         db = MagicMock()
-        db.start_listening_session.return_value = 1
+        db.create_listening_session.return_value = 1
         tracker = ListeningTracker(db)
         tracker.start_session(1, speed=1.0)
 
@@ -184,3 +227,56 @@ class TestPhase3BPlayerHotkeysTaskbarTracker:
         src_sub = Path("src/subtitle_translator.py").read_text(encoding="utf-8")
         assert "self._cancelled" in src_update
         assert "_ORPHAN_TRANSLATION_WORKERS" in src_sub
+
+    @pytest.mark.xfail(reason="Phase 3B #60: ClickableSlider.mousePressEvent calls super().mousePressEvent after handling LeftButton")
+    def test_clickable_slider_does_not_double_handle_left_click(self, monkeypatch):
+        import os
+        from PyQt6.QtCore import QPointF, Qt
+        from PyQt6.QtGui import QMouseEvent
+        from PyQt6.QtWidgets import QApplication, QSlider
+        from player import ClickableSlider
+
+        app = QApplication.instance()
+        if app is None:
+            os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+            app = QApplication([])
+
+        slider = ClickableSlider(Qt.Orientation.Horizontal)
+        slider.setRange(0, 100)
+        slider.resize(200, 30)
+
+        super_calls = []
+        monkeypatch.setattr(QSlider, "mousePressEvent", lambda self, ev: super_calls.append(ev.button()))
+
+        ev = QMouseEvent(
+            QMouseEvent.Type.MouseButtonPress,
+            QPointF(100.0, 15.0),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        slider.mousePressEvent(ev)
+        assert super_calls == [], "LeftButton click should not fall through to QSlider.mousePressEvent"
+
+    @pytest.mark.xfail(reason="Phase 3B #60: volume_boost signals in main.py do not trigger save_settings")
+    def test_volume_boost_signals_connected_to_save_settings(self):
+        src_main = Path("src/main.py").read_text(encoding="utf-8")
+        assert "volume_boost_changed" in src_main
+        idx = src_main.find("volume_boost_changed")
+        snippet = src_main[idx:idx + 300]
+        assert "save_settings" in snippet
+
+    @pytest.mark.xfail(reason="Phase 3B #60: HotKeyManager.unregister_all uses stale widget.winId() instead of saved HWND")
+    def test_hotkey_manager_unregister_all_uses_saved_hwnd(self, monkeypatch):
+        from hotkeys import HotKeyManager
+        mgr = HotKeyManager.__new__(HotKeyManager)
+        mgr.registered_ids = [1]
+        mgr._hwnd = 12345
+        mgr.window = MagicMock()
+        mgr.window.winId.return_value = 99999  # stale / changed HWND
+
+        unreg_hwnds = []
+        import hotkeys as hk_mod
+        monkeypatch.setattr(hk_mod.user32, "UnregisterHotKey", lambda hwnd, hid: unreg_hwnds.append(hwnd) or True)
+        mgr.unregister_all()
+        assert unreg_hwnds == [12345]

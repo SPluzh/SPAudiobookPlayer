@@ -95,10 +95,20 @@ class TestPhase3CNonBlockingAndDialogs:
         src_lib = Path("src/library.py").read_text(encoding="utf-8")
         src_main = Path("src/main.py").read_text(encoding="utf-8")
         assert 'hasattr(tr, "library.no_tags_available")' not in src_lib
-        # Check apply_blur has try...finally around remove_blur in main.py
-        idx = src_main.find("self.apply_blur()")
-        snippet = src_main[idx:idx + 800]
-        assert "finally:" in snippet
+
+        # Check ALL apply_blur() calls in main.py and library.py have try...finally around remove_blur
+        for name, src in (("main.py", src_main), ("library.py", src_lib)):
+            pos = 0
+            while True:
+                idx = src.find("apply_blur()", pos)
+                if idx == -1:
+                    break
+                # Skip definition line
+                line_start = src.rfind("\n", 0, idx) + 1
+                if not src[line_start:idx].lstrip().startswith("def "):
+                    snippet = src[idx:idx + 1200]
+                    assert "finally:" in snippet, f"{name}: apply_blur() at {idx} lacks try...finally"
+                pos = idx + 12
 
     @pytest.mark.xfail(reason="Phase 3C #46: AppearanceSettingsWidget sliders ignore updating_ui and leak colorChanged")
     def test_appearance_widget_updating_ui_guard(self):
@@ -122,3 +132,25 @@ class TestPhase3CNonBlockingAndDialogs:
         src_sub = Path("src/subtitle_translator.py").read_text(encoding="utf-8")
         assert "html.escape" in src_sub
         assert "if screen is None" in src_sub or "if not screen:" in src_sub
+
+        # statistics_dialog.py total_time should not be capped at 364 days
+        src_stats = Path("src/statistics_dialog.py").read_text(encoding="utf-8")
+        idx = src_stats.find("def _calculate_statistics")
+        snippet = src_stats[idx:idx + 1200]
+        assert "get_total_listening_time" in snippet or "get_all_time" in snippet
+
+    @pytest.mark.xfail(reason="Phase 3C #42: updater.py urlopen lacks timeout and SAPI TTS runs synchronously")
+    def test_updater_urlopen_timeout_and_sapi_tts_async(self):
+        src_upd = Path("src/updater.py").read_text(encoding="utf-8")
+        assert "timeout=" in src_upd
+        src_sub = Path("src/subtitle_translator.py").read_text(encoding="utf-8")
+        idx = src_sub.find("SAPI.SpVoice")
+        if idx != -1:
+            # Should not initialize COM SAPI synchronously on GUI thread inside show_translation/init
+            snippet = src_sub[max(0, idx - 300):idx + 300]
+            assert "QThread" in snippet or "Thread(" in snippet or "threading" in snippet
+
+    @pytest.mark.xfail(reason="Phase 3C #51: VirtualTileCanvas lacks cover index rebuild on blocks update/resize")
+    def test_virtual_tile_canvas_rebuilds_cover_index_on_update(self):
+        src_tile = Path("src/library_tile.py").read_text(encoding="utf-8")
+        assert "_cover_index" in src_tile or "_cover_blocks_map" in src_tile or "cover_to_blocks" in src_tile
