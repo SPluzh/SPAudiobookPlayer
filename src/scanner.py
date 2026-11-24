@@ -3,7 +3,7 @@ import sqlite3
 import re
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 import configparser
 import json
 import sys
@@ -791,12 +791,43 @@ class AudiobookScanner:
                 pass
         return sorted(m3u_files)
 
-    def _parse_m3u_file(self, m3u_path: Path) -> list:
+    def _normalize_m3u_cover_source(self, raw_source: str, m3u_dir: Path) -> Optional[str]:
+        """Validate and normalize an M3U cover source (HTTP/HTTPS URL or local image path)."""
+        if not raw_source:
+            return None
+        src = raw_source.strip()
+        if len(src) >= 2 and src[0] == src[-1] and src[0] in ('"', "'"):
+            src = src[1:-1].strip()
+        if not src:
+            return None
+
+        if src.lower().startswith(('http://', 'https://')):
+            return src
+
+        if '://' in src:
+            return None
+
+        try:
+            p_obj = Path(src)
+            if not p_obj.is_absolute():
+                resolved = Path(os.path.abspath(m3u_dir / p_obj))
+            else:
+                resolved = Path(os.path.normpath(str(p_obj)))
+            if resolved.exists() and resolved.is_file() and resolved.suffix.lower() in {'.jpg', '.jpeg', '.png', '.bmp', '.webp'}:
+                return str(resolved)
+        except Exception:
+            pass
+        return None
+
+    def _parse_m3u_with_meta(self, m3u_path: Path) -> tuple:
         """
-        Parse M3U/M3U8 playlist.
-        Returns: [{'path': str, 'title': str, 'duration': float, 'is_url': bool}, ...]
+        Parse M3U/M3U8 playlist and extract cover candidates (#EXTIMG and #EXTINF tvg-logo).
+        Returns: (entries, cover_sources)
         """
         entries = []
+        extimg_sources = []
+        tvg_logo_sources = []
+
         content = None
         for encoding in ['utf-8', 'utf-8-sig', 'cp1251', 'latin-1']:
             try:
@@ -805,21 +836,66 @@ class AudiobookScanner:
             except Exception:
                 continue
         if not content:
-            return []
+            return [], []
 
         lines = content.splitlines()
         current_title = ''
         current_duration = -1
+        current_logo = ''
 
         for line in lines:
             line = line.strip()
-            if not line or (line.startswith('#') and not line.startswith('#EXTINF')):
+            if not line:
                 continue
-            if line.startswith('#EXTINF'):
-                match = re.match(r'#EXTINF:\s*(-?\d+)\s*,\s*(.*)', line)
-                if match:
-                    current_duration = float(match.group(1))
-                    current_title = match.group(2).strip()
+
+            upper_line = line.upper()
+            if upper_line.startswith('#EXTIMG:'):
+                raw_img = line[8:].strip()
+                norm_img = self._normalize_m3u_cover_source(raw_img, m3u_path.parent)
+                if norm_img and norm_img not in extimg_sources:
+                    extimg_sources.append(norm_img)
+                continue
+
+            if upper_line.startswith('#EXTINF:'):
+                header_part = line[8:]
+                in_quote = None
+                comma_idx = -1
+                for idx, ch in enumerate(header_part):
+                    if ch in ('"', "'"):
+                        if in_quote == ch:
+                            in_quote = None
+                        elif in_quote is None:
+                            in_quote = ch
+                    elif ch == ',' and in_quote is None:
+                        comma_idx = idx
+                        break
+
+                if comma_idx != -1:
+                    meta_part = header_part[:comma_idx].strip()
+                    current_title = header_part[comma_idx + 1:].strip()
+                else:
+                    meta_part = header_part.strip()
+                    current_title = ''
+
+                dur_match = re.match(r'^\s*(-?\d+(?:\.\d+)?)', meta_part)
+                if dur_match:
+                    current_duration = float(dur_match.group(1))
+
+                logo_match = re.search(r'(?:^|\s)tvg-logo\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', meta_part, re.IGNORECASE)
+                if logo_match:
+                    raw_logo = logo_match.group(1) if logo_match.group(1) is not None else logo_match.group(2)
+                    norm_logo = self._normalize_m3u_cover_source(raw_logo, m3u_path.parent)
+                    if norm_logo:
+                        current_logo = norm_logo
+                        if norm_logo not in tvg_logo_sources:
+                            tvg_logo_sources.append(norm_logo)
+                    else:
+                        current_logo = ''
+                else:
+                    current_logo = ''
+                continue
+
+            if line.startswith('#'):
                 continue
 
             file_path = line
@@ -833,16 +909,20 @@ class AudiobookScanner:
                     title = url_name
                 else:
                     title = extinf_title or url_name or file_path
-                entries.append({
+                entry = {
                     'path': file_path,
                     'title': title,
                     'duration': current_duration if current_duration > 0 else 0.0,
                     'is_url': True
-                })
+                }
+                if current_logo:
+                    entry['cover'] = current_logo
+                entries.append(entry)
             else:
                 if '://' in file_path:
                     current_title = ''
                     current_duration = -1
+                    current_logo = ''
                     continue
                 try:
                     p_obj = Path(file_path)
@@ -850,22 +930,141 @@ class AudiobookScanner:
                         resolved = Path(os.path.abspath(m3u_path.parent / p_obj))
                     else:
                         resolved = Path(os.path.normpath(str(p_obj)))
-                    
+
                     if resolved.exists() and resolved.suffix.lower() in self.audio_extensions:
-                        entries.append({
+                        entry = {
                             'path': str(resolved),
                             'title': current_title or resolved.name,
                             'duration': current_duration if current_duration > 0 else 0.0,
                             'is_url': False
-                        })
+                        }
+                        if current_logo:
+                            entry['cover'] = current_logo
+                        entries.append(entry)
                     else:
                         self._log_warn(f"Invalid or missing playlist entry in '{m3u_path.name}': {file_path}", indent=3)
                 except Exception as e:
                     self._log_warn(f"Invalid playlist path in '{m3u_path.name}': {file_path} ({e})", indent=3)
             current_title = ''
             current_duration = -1
+            current_logo = ''
 
+        cover_sources = []
+        for src in extimg_sources + tvg_logo_sources:
+            if src and src not in cover_sources:
+                cover_sources.append(src)
+
+        return entries, cover_sources
+
+    def _extract_m3u_cover_sources(self, m3u_path: Path) -> list:
+        """Extract ordered unique cover candidates from an M3U/M3U8 file (#EXTIMG first, then tvg-logo)."""
+        _, cover_sources = self._parse_m3u_with_meta(m3u_path)
+        return cover_sources
+
+    def _parse_m3u_file(self, m3u_path: Path) -> list:
+        """
+        Parse M3U/M3U8 playlist.
+        Returns: [{'path': str, 'title': str, 'duration': float, 'is_url': bool}, ...]
+        """
+        entries, _ = self._parse_m3u_with_meta(m3u_path)
         return entries
+
+    def _cache_m3u_cover(
+        self,
+        cover_source: str,
+        m3u_dir: Path,
+        key: str,
+        dest_path: Optional[Path] = None,
+        force_update: bool = False
+    ) -> Optional[str]:
+        """Download or read an M3U cover image, normalize to 300x300 JPG, and cache it locally."""
+        if not cover_source:
+            return None
+
+        try:
+            self.covers_dir.mkdir(parents=True, exist_ok=True)
+            safe_name = hashlib.md5(key.encode()).hexdigest()
+            src_hash = hashlib.md5(cover_source.encode()).hexdigest()[:8]
+            if dest_path is None:
+                dest_path = self.covers_dir / f"{safe_name}_m3u_{src_hash}.jpg"
+            else:
+                dest_path = Path(dest_path)
+
+            if dest_path.exists() and not force_update:
+                return self._to_portable_cover(dest_path)
+
+            MAX_COVER_BYTES = 10 * 1024 * 1024
+            img_data = None
+
+            if cover_source.lower().startswith(('http://', 'https://')):
+                import urllib.request
+                import ssl
+
+                req = urllib.request.Request(
+                    cover_source,
+                    headers={
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+                    }
+                )
+                context = ssl.create_default_context()
+                with urllib.request.urlopen(req, timeout=10, context=context) as resp:
+                    img_data = resp.read(MAX_COVER_BYTES + 1)
+
+                if len(img_data) > MAX_COVER_BYTES:
+                    self._log_warn(f"M3U cover exceeds {MAX_COVER_BYTES} bytes limit: {cover_source}", indent=3)
+                    return None
+            else:
+                p_obj = Path(cover_source)
+                resolved_path = Path(os.path.abspath(m3u_dir / p_obj)) if not p_obj.is_absolute() else Path(os.path.normpath(str(p_obj)))
+                if not resolved_path.exists() or not resolved_path.is_file():
+                    return None
+                if resolved_path.stat().st_size > MAX_COVER_BYTES:
+                    self._log_warn(f"M3U local cover exceeds {MAX_COVER_BYTES} bytes limit: {resolved_path}", indent=3)
+                    return None
+                img_data = resolved_path.read_bytes()
+
+            if not img_data:
+                return None
+
+            image = QImage.fromData(img_data)
+            if not image.isNull():
+                if image.hasAlphaChannel():
+                    from PyQt6.QtGui import QPainter, QColor
+                    bg = QImage(image.size(), QImage.Format.Format_RGB32)
+                    bg.fill(QColor("#1a1a1a"))
+                    painter = QPainter(bg)
+                    painter.drawImage(0, 0, image)
+                    painter.end()
+                    image = bg
+                scaled = image.scaled(300, 300, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                if scaled.save(str(dest_path), "JPG", 90):
+                    return self._to_portable_cover(dest_path)
+
+            # Fallback to Pillow (essential for WebP when Qt WebP plugin is unavailable)
+            try:
+                import io
+                from PIL import Image
+                with Image.open(io.BytesIO(img_data)) as pil_img:
+                    if pil_img.mode in ('RGBA', 'LA') or (pil_img.mode == 'P' and 'transparency' in pil_img.info):
+                        rgba = pil_img.convert('RGBA')
+                        bg = Image.new('RGB', rgba.size, (0x1a, 0x1a, 0x1a))
+                        bg.paste(rgba, mask=rgba.split()[3])
+                        pil_img = bg
+                    elif pil_img.mode != 'RGB':
+                        pil_img = pil_img.convert('RGB')
+                    pil_img.thumbnail((300, 300), Image.Resampling.LANCZOS)
+                    pil_img.save(str(dest_path), format='JPEG', quality=90)
+                if dest_path.exists():
+                    return self._to_portable_cover(dest_path)
+            except Exception as pil_err:
+                self._log_warn(f"Failed to decode M3U cover '{cover_source}': {pil_err}", indent=3)
+                return None
+
+            self._log_warn(f"Failed to decode M3U cover '{cover_source}'", indent=3)
+            return None
+        except Exception as e:
+            self._log_warn(f"Failed to load M3U cover '{cover_source}': {e}", indent=3)
+            return None
 
     def _extract_url_title_tag(self, audio, ptype: str) -> str:
         """Extract title tag from a mutagen audio object probed from a URL."""
@@ -1037,7 +1236,7 @@ class AudiobookScanner:
         c = conn.cursor()
         self._log("")
         self._log_info(self.tr("scanner.m3u_parsing", name=name), indent=2)
-        entries = self._parse_m3u_file(m3u_path)
+        entries, m3u_cover_sources = self._parse_m3u_with_meta(m3u_path)
         if not entries:
             return
 
@@ -1065,6 +1264,8 @@ class AudiobookScanner:
         try:
             stat = m3u_path.stat()
             state_info = [f"M3U|{rel_m3u}|{stat.st_size}|{stat.st_mtime}", f"LANG|{language}"]
+            if m3u_cover_sources:
+                state_info.append(f"M3U_COVER|{m3u_cover_sources[0]}")
             
             cover_files = []
             if parent_cover_file:
@@ -1240,7 +1441,18 @@ class AudiobookScanner:
         file_count = len(entries)
 
         is_rescan = existing is not None
-        cover, cover_cached = self._find_cover(folder_of_m3u, book_path, parent_cover_file, force_update=is_rescan)
+        cover, cover_cached = None, None
+        pre_cached_m3u = None
+        if m3u_cover_sources:
+            for src in m3u_cover_sources:
+                cached_path = self._cache_m3u_cover(src, folder_of_m3u, book_path, force_update=is_rescan)
+                if cached_path:
+                    cover = src
+                    cover_cached = cached_path
+                    pre_cached_m3u = (src, cached_path)
+                    break
+        if not cover_cached:
+            cover, cover_cached = self._find_cover(folder_of_m3u, book_path, parent_cover_file, force_update=is_rescan)
 
         if existing:
             book_id = existing[0]
@@ -1282,7 +1494,18 @@ class AudiobookScanner:
             c.execute("SELECT id FROM audiobooks WHERE path = ?", (book_path,))
             book_id = c.fetchone()[0]
 
-        self._scan_and_save_all_covers(conn, folder_of_m3u, book_path, book_id, cover_cached, parent_cover_file, force_update=is_rescan)
+        self._scan_and_save_all_covers(
+            conn,
+            folder_of_m3u,
+            book_path,
+            book_id,
+            cover_cached,
+            parent_cover_file,
+            force_update=is_rescan,
+            m3u_cover_sources=m3u_cover_sources,
+            m3u_dir=folder_of_m3u,
+            pre_cached_m3u=pre_cached_m3u
+        )
 
         c.execute("DELETE FROM audiobook_files WHERE audiobook_id = ?", (book_id,))
         files_batch = []
@@ -1798,7 +2021,19 @@ class AudiobookScanner:
             pass
         return None
 
-    def _scan_and_save_all_covers(self, conn, directory, key, audiobook_id, selected_cover_cached_path, parent_cover_file=None, force_update=False):
+    def _scan_and_save_all_covers(
+        self,
+        conn,
+        directory,
+        key,
+        audiobook_id,
+        selected_cover_cached_path,
+        parent_cover_file=None,
+        force_update=False,
+        m3u_cover_sources: Optional[List[str]] = None,
+        m3u_dir: Optional[Path] = None,
+        pre_cached_m3u: Optional[tuple] = None,
+    ):
         """
         Scan for all available covers, cache them, and save to audiobook_covers table.
         """
@@ -1937,26 +2172,63 @@ class AudiobookScanner:
                 self._log_error(f"Error caching embedded cover: {e}")
             return False
 
-        # 3. Process the file covers
+        # 3. Process M3U covers (highest priority for playlists) and file covers
         inserted_covers = []
-        
+
+        effective_selected_cached = (
+            selected_cached_path
+            if (selected_source_type in ('file', 'embedded', 'm3u') and selected_cached_path)
+            else selected_cover_cached_path
+        )
+        resolved_sel_path = self._resolve_cached_cover(effective_selected_cached)
+        has_selected_cover = bool(resolved_sel_path and resolved_sel_path.exists())
+        selected_filename = resolved_sel_path.name.lower() if has_selected_cover else None
+
+        if m3u_cover_sources:
+            base_dir = Path(m3u_dir) if m3u_dir else path_obj
+            for src in m3u_cover_sources[:5]:
+                if pre_cached_m3u and pre_cached_m3u[0] == src and pre_cached_m3u[1]:
+                    cached_path_str = pre_cached_m3u[1]
+                else:
+                    cached_path_str = self._cache_m3u_cover(src, base_dir, key, force_update=force_update)
+                if not cached_path_str:
+                    continue
+
+                is_selected = 0
+                if has_selected_cover:
+                    if selected_source_type == 'm3u' and selected_orig_path == src:
+                        is_selected = 1
+                    elif selected_source_type is None:
+                        src_hash = hashlib.md5(src.encode()).hexdigest()[:8]
+                        m3u_filename = f"{safe_name}_m3u_{src_hash}.jpg".lower()
+                        if selected_filename == m3u_filename or selected_cached_path == cached_path_str:
+                            is_selected = 1
+                else:
+                    is_selected = 1
+
+                if cached_path_str not in seen_cached_paths:
+                    seen_cached_paths.add(cached_path_str)
+                    inserted_covers.append((
+                        audiobook_id,
+                        src,
+                        cached_path_str,
+                        is_selected,
+                        'm3u'
+                    ))
+                break
+
         # Determine if any of the files is the selected one
         selected_file_idx = -1
-        has_selected_cover = False
-        selected_filename = None
-        if selected_cover_cached_path and Path(selected_cover_cached_path).exists():
-            has_selected_cover = True
-            selected_filename = Path(selected_cover_cached_path).name.lower()
-            
+        if has_selected_cover:
             # Try to match by original path first if we have the existing covers info and the type matches
             if selected_orig_path and selected_source_type == 'file':
                 for idx, p in enumerate(file_covers):
                     if str(p) == selected_orig_path:
                         selected_file_idx = idx
                         break
-            
-            # Fallback to name/hash matching only if not matched by original path AND old cover was not embedded
-            if selected_file_idx == -1 and selected_source_type != 'embedded':
+
+            # Fallback to name/hash matching only if not matched by original path AND old cover was not embedded or m3u
+            if selected_file_idx == -1 and selected_source_type not in ('embedded', 'm3u'):
                 for idx, p in enumerate(file_covers):
                     ext = p.suffix.lower()
                     image_hash = hashlib.md5(str(p).encode()).hexdigest()[:8]
@@ -1965,9 +2237,9 @@ class AudiobookScanner:
                     if selected_filename in (filename_hashed, filename_default):
                         selected_file_idx = idx
                         break
-        
-        # If there is no pre-selected cover at all (fresh scan), default to idx 0 of file covers (if any)
-        if not has_selected_cover and file_covers:
+
+        # If there is no pre-selected cover at all (fresh scan), default to idx 0 of file covers (if no M3U cover)
+        if not has_selected_cover and not inserted_covers and file_covers:
             selected_file_idx = 0
             
         for idx, p in enumerate(file_covers):
@@ -1977,11 +2249,10 @@ class AudiobookScanner:
             is_selected = 1 if idx == selected_file_idx else 0
             
             if is_selected:
-                resolved_sel = self._resolve_cached_cover(selected_cover_cached_path)
-                if resolved_sel and resolved_sel.exists() and not force_update:
-                    cached_path_str = self._to_portable_cover(resolved_sel)
+                if resolved_sel_path and resolved_sel_path.exists() and not force_update:
+                    cached_path_str = self._to_portable_cover(resolved_sel_path)
                 else:
-                    dest_path = resolved_sel if resolved_sel else (self.covers_dir / f"{safe_name}{ext}")
+                    dest_path = resolved_sel_path if (resolved_sel_path and selected_source_type == 'file') else (self.covers_dir / f"{safe_name}{ext}")
                     success = cache_original_file(p, dest_path, force_update=force_update)
                     if success:
                         cached_path_str = self._to_portable_cover(dest_path)
@@ -2097,6 +2368,9 @@ class AudiobookScanner:
                                 
         # 5. Insert all found covers into the database
         if inserted_covers:
+            if not any(item[3] == 1 for item in inserted_covers) and (not has_selected_cover or selected_source_type in (None, 'm3u')):
+                first = inserted_covers[0]
+                inserted_covers[0] = (first[0], first[1], first[2], 1, first[4])
             c.executemany("""
                 INSERT INTO audiobook_covers (audiobook_id, original_path, cached_path, is_selected, source_type)
                 VALUES (?, ?, ?, ?, ?)

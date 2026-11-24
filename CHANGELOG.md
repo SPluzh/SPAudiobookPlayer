@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.44]
+- **Playlists / Covers**: Added automatic cover art loading and caching for `.m3u`/`.m3u8` playlists from `#EXTIMG` and `#EXTINF` (`tvg-logo`) tags, including WebP images and local relative paths, while preserving track titles and manual cover selections.
+
 ## [1.8.43]
 - **Performance**: Significantly faster application startup by optimizing font resolution, loading audio plugins and translations on demand, and deferring non-critical initialization until after the main window appears.
 

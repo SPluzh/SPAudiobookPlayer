@@ -632,11 +632,16 @@ class MetadataEditDialog(QDialog):
             # Fetch the audiobook path and selected cover path from DB
             conn = sqlite3.connect(self.db.db_file)
             cursor = conn.cursor()
-            cursor.execute("SELECT path, parent_path, cached_cover_path, is_playlist, root_path FROM audiobooks WHERE id = ?", (self.audiobook_id,))
+            cursor.execute(
+                "SELECT path, parent_path, cached_cover_path, is_playlist, root_path, playlist_path FROM audiobooks WHERE id = ?",
+                (self.audiobook_id,)
+            )
             row = cursor.fetchone()
             
             if row:
-                relative_path, parent_path, current_cached_cover, is_playlist, book_root = row[0], row[1], row[2], row[3], row[4]
+                relative_path, parent_path, current_cached_cover, is_playlist, book_root, playlist_path = (
+                    row[0], row[1], row[2], row[3], row[4], row[5]
+                )
                 
                 # Reconstruct the absolute path of the audiobook
                 library_root = book_root or ""
@@ -662,7 +667,21 @@ class MetadataEditDialog(QDialog):
                         
                         # For playlists, the scan directory is the parent folder containing the .m3u file
                         is_playlist_book = bool(is_playlist)
-                        scan_directory = absolute_path.parent if is_playlist_book else absolute_path
+                        scan_directory = absolute_path.parent if (is_playlist_book and absolute_path.is_file()) else absolute_path
+
+                        m3u_cover_sources = None
+                        m3u_dir = None
+                        if is_playlist_book:
+                            m3u_file = None
+                            if absolute_path.is_file() and absolute_path.suffix.lower() in ('.m3u', '.m3u8'):
+                                m3u_file = absolute_path
+                            elif playlist_path:
+                                cand_m3u = Path(library_root) / playlist_path
+                                if cand_m3u.is_file():
+                                    m3u_file = cand_m3u
+                            if m3u_file:
+                                m3u_cover_sources = scanner._extract_m3u_cover_sources(m3u_file)
+                                m3u_dir = m3u_file.parent
                         
                         # Retrieve parent cover file if inheritance is enabled
                         parent_cover_file = None
@@ -683,7 +702,9 @@ class MetadataEditDialog(QDialog):
                             audiobook_id=self.audiobook_id,
                             selected_cover_cached_path=current_cached_cover,
                             parent_cover_file=parent_cover_file,
-                            force_update=True
+                            force_update=True,
+                            m3u_cover_sources=m3u_cover_sources,
+                            m3u_dir=m3u_dir
                         )
                         conn.commit()
             conn.close()
@@ -1038,12 +1059,13 @@ class MetadataEditDialog(QDialog):
         from utils import get_data_dir
         
         # Check if already in covers
-        if source_path_or_none:
+        if source_path_or_none and not str(source_path_or_none).lower().startswith(('http://', 'https://')):
             try:
                 src_p = Path(source_path_or_none).resolve()
                 existing_covers = self.db.get_audiobook_covers(self.audiobook_id)
                 for cov in existing_covers:
-                    if cov.get('original_path') and Path(cov['original_path']).resolve() == src_p:
+                    orig = cov.get('original_path')
+                    if orig and not str(orig).lower().startswith(('http://', 'https://')) and Path(orig).resolve() == src_p:
                         self.db.set_selected_audiobook_cover(self.audiobook_id, cov['id'])
                         self.populate_covers()
                         self._scroll_to_selected_cover(cov['id'])
