@@ -24,7 +24,6 @@ from opus_converter import OpusConversionThread
 # ---------------------------------------------------------------------------
 
 class TestUpdaterSecurity:
-    @pytest.mark.xfail(reason="Phase 1: _urlopen_with_retry still falls back to verify=False (CERT_NONE)", strict=True)
     def test_urlopen_with_retry_no_unverified_ssl_fallback(self, monkeypatch):
         seen_verify_modes = []
 
@@ -45,7 +44,6 @@ class TestUpdaterSecurity:
             assert verify_mode == ssl.CERT_REQUIRED
             assert check_hostname is True
 
-    @pytest.mark.xfail(reason="Phase 1: _check_via_releases_api accepts arbitrary download_url domain", strict=True)
     def test_releases_api_rejects_untrusted_download_domain(self, monkeypatch):
         payload = json.dumps({
             "tag_name": "v99.0.0",
@@ -66,7 +64,6 @@ class TestUpdaterSecurity:
         assert res.update_available is False
         assert res.download_url == ""
 
-    @pytest.mark.xfail(reason="Phase 1: MultiThreadDownloader.download ignores incomplete size", strict=True)
     def test_downloader_rejects_truncated_download(self, tmp_path, monkeypatch):
         target = tmp_path / "update.zip"
 
@@ -103,11 +100,10 @@ class TestUpdaterSecurity:
 
         monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
 
-        dl = updater.MultiThreadDownloader("https://github.com/test/test/releases/download/v1/a.zip", target, num_threads=1)
+        dl = updater.UpdateDownloader("https://github.com/test/test/releases/download/v1/a.zip", target, num_threads=1)
         ok = dl.download()
         assert ok is False
 
-    @pytest.mark.xfail(reason="Phase 1: extract_update uses zip.extractall without Zip-Slip validation", strict=True)
     def test_extract_update_blocks_zip_slip(self, tmp_path):
         zip_path = tmp_path / "evil.zip"
         extract_dir = tmp_path / "staging" / "extracted"
@@ -130,7 +126,6 @@ class TestUpdaterSecurity:
         assert updater.extract_update(zip_path, extract_dir) is True
         assert (extract_dir / "_internal" / "app.txt").read_text(encoding="utf-8") == "hello"
 
-    @pytest.mark.xfail(reason="Phase 1: generate_update_script embeds raw paths into .bat with ENABLEDELAYEDEXPANSION", strict=True)
     def test_generate_update_script_no_raw_special_chars_in_bat(self, tmp_path):
         app_root = tmp_path / "App!100%&^Dir"
         staging = tmp_path / "Staging!Dir"
@@ -152,7 +147,6 @@ class TestUpdaterSecurity:
 # ---------------------------------------------------------------------------
 
 class TestSubtitleTranslatorSecurity:
-    @pytest.mark.xfail(reason="Phase 1: TranslationWorker.run uses ssl._create_unverified_context()", strict=True)
     def test_translation_worker_uses_verified_ssl(self, monkeypatch):
         from subtitle_translator import TranslationWorker
         import urllib.request
@@ -180,7 +174,6 @@ class TestSubtitleTranslatorSecurity:
 # ---------------------------------------------------------------------------
 
 class TestDatabaseSecurityAndIntegrity:
-    @pytest.mark.xfail(reason="Phase 1: update_multiple_audiobooks_metadata_fields lacks column whitelist", strict=True)
     def test_update_multiple_metadata_fields_rejects_unknown_column(self, tmp_path):
         temp_db = tmp_path / "test.db"
         db = DatabaseManager(temp_db)
@@ -211,7 +204,6 @@ class TestDatabaseSecurityAndIntegrity:
             row = conn.execute("SELECT author, narrator FROM audiobooks WHERE id = 1").fetchone()
         assert row == ("New Author", "New Narrator")
 
-    @pytest.mark.xfail(reason="Phase 1: update_file_extension updates all audiobooks with matching file_name", strict=True)
     def test_update_file_extension_does_not_corrupt_other_books(self, tmp_path):
         temp_db = tmp_path / "test.db"
         db = DatabaseManager(temp_db)
@@ -235,7 +227,6 @@ class TestDatabaseSecurityAndIntegrity:
         assert b2_file == ("lib/book2/01.mp3", "01.mp3")
         assert b2_bm == ("01.mp3",)
 
-    @pytest.mark.xfail(reason="Phase 1: delete_folder does not escape LIKE wildcards % and _", strict=True)
     def test_delete_folder_escapes_like_wildcards(self, tmp_path):
         temp_db = tmp_path / "test.db"
         db = DatabaseManager(temp_db)
@@ -290,7 +281,6 @@ class TestDatabaseSecurityAndIntegrity:
 # ---------------------------------------------------------------------------
 
 class TestOpusConverterSafety:
-    @pytest.mark.xfail(reason="Phase 1: _convert_file deletes original when new_duration is 0.0 or None", strict=True)
     def test_preserves_original_when_output_duration_is_zero(self, tmp_path, monkeypatch):
         src = tmp_path / "book.mp3"
         src.write_bytes(b"original-audio-data")
@@ -320,7 +310,6 @@ class TestOpusConverterSafety:
         assert src.exists() is True
         assert not expected_out.exists()
 
-    @pytest.mark.xfail(reason="Phase 1: _convert_file deadlocks when ffmpeg writes >64KB to stderr PIPE", strict=True)
     def test_no_pipe_deadlock_on_large_stderr(self, tmp_path, monkeypatch):
         src = tmp_path / "book.mp3"
         src.write_bytes(b"audio")

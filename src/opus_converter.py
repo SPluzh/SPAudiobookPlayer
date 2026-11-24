@@ -8,6 +8,8 @@ import subprocess
 import json
 import os
 import shutil
+import tempfile
+import time
 from pathlib import Path
 from typing import List, Tuple, Optional
 from dataclasses import dataclass, field
@@ -324,50 +326,63 @@ class OpusConversionThread(QThread):
                 str(output_file)
             ])
             
-            # Run conversion with Popen for cancellation support
+            # Run conversion with Popen for cancellation support.
+            # Redirect stdout to DEVNULL and stderr to a temporary file to prevent pipe deadlocks.
             creation_flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                creationflags=creation_flags
-            )
-            
-            # Poll with cancellation check
-            import time
-            while proc.poll() is None:
-                if self._cancelled:
-                    proc.kill()
-                    proc.wait(timeout=5)
-                    # Clean up partial output
+            proc = None
+            stderr_file = tempfile.TemporaryFile(mode="w+b")
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=stderr_file,
+                    creationflags=creation_flags
+                )
+
+                # Poll with cancellation check
+                while proc.poll() is None:
+                    if self._cancelled:
+                        proc.kill()
+                        proc.wait(timeout=5)
+                        if output_file.exists():
+                            try:
+                                output_file.unlink()
+                            except Exception:
+                                pass
+                        return ConversionResult(False, old_path, new_path, "Cancelled")
+                    time.sleep(0.3)
+
+                if proc.returncode != 0:
                     if output_file.exists():
-                        try:
-                            output_file.unlink()
-                        except Exception:
-                            pass
-                    return ConversionResult(False, old_path, new_path, "Cancelled")
-                time.sleep(0.3)
-            
-            if proc.returncode != 0:
-                # Clean up failed output
-                if output_file.exists():
-                    output_file.unlink()
-                stderr = proc.stderr.read().decode('utf-8', errors='replace') if proc.stderr else ""
-                error_msg = stderr.strip()[:200] if stderr else "Unknown error"
-                return ConversionResult(False, old_path, new_path, f"FFmpeg error: {error_msg}")
+                        output_file.unlink()
+                    stderr_file.seek(0)
+                    stderr_text = stderr_file.read(4096).decode('utf-8', errors='replace')
+                    error_msg = stderr_text.strip()[:200] if stderr_text else "Unknown error"
+                    return ConversionResult(False, old_path, new_path, f"FFmpeg error: {error_msg}")
+            finally:
+                if proc is not None and proc.poll() is None:
+                    try:
+                        proc.kill()
+                        proc.wait(timeout=5)
+                    except Exception:
+                        pass
+                try:
+                    stderr_file.close()
+                except Exception:
+                    pass
             
             # Verify output exists
             if not output_file.exists():
                 return ConversionResult(False, old_path, new_path, "Output file was not created")
             
-            # Verify duration matches (within 2 seconds tolerance)
+            # Verify duration matches (within 2 seconds tolerance); never delete original on invalid output
             if original_duration and original_duration > 0:
                 new_duration = self._get_audio_duration(output_file)
-                if new_duration and abs(original_duration - new_duration) > 2.0:
+                if not new_duration or abs(original_duration - new_duration) > 2.0:
                     output_file.unlink()
                     return ConversionResult(
                         False, old_path, new_path,
-                        f"Duration mismatch: {original_duration:.1f}s vs {new_duration:.1f}s"
+                        f"Duration mismatch: {original_duration:.1f}s vs {new_duration or 0.0:.1f}s"
                     )
             
             # Probe actual bitrate from the output file

@@ -5,9 +5,11 @@ Works both in development mode and PyInstaller-built exe.
 """
 import sys
 import os
+import re
 import ssl
 import json
 import time
+import hashlib
 import shutil
 import zipfile
 import tempfile
@@ -15,6 +17,7 @@ import threading
 import subprocess
 import urllib.request
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -122,48 +125,65 @@ class UpdateCheckResult:
         self.remote_version = ""
         self.download_url = ""
         self.download_size = 0
+        self.expected_sha256 = ""
         self.release_notes = ""
         self.error = None
 
 
+TRUSTED_DOWNLOAD_HOSTS = frozenset({"github.com", "objects.githubusercontent.com"})
+_DANGEROUS_BAT_CHARS = re.compile(r'[!%&|^<>"]')
+
+
+def _is_trusted_download_url(url: str) -> bool:
+    """Verify that an update download URL uses HTTPS and points to a trusted GitHub host."""
+    if not url:
+        return False
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (
+        host in TRUSTED_DOWNLOAD_HOSTS or host.endswith(".githubusercontent.com")
+    )
+
+
+def verify_sha256(file_path: Path, expected_sha256: str) -> bool:
+    """Verify file SHA-256 hex digest against an expected checksum."""
+    expected = (expected_sha256 or "").strip().lower()
+    if not expected:
+        return True
+    h = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest().lower() == expected
+
+
 def _make_ssl_context(verify: bool = True) -> ssl.SSLContext:
-    """Create an SSL context, optionally with verification disabled."""
-    if verify:
-        ctx = ssl.create_default_context()
-    else:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-    return ctx
+    """Create a verified SSL context (certificate verification is always enforced)."""
+    return ssl.create_default_context()
 
 
 def _urlopen_with_retry(req: urllib.request.Request, timeout: int = _TIMEOUT) -> bytes:
     """
-    Open a URL with retry logic and SSL fallback.
+    Open a URL with retry logic using strict SSL/TLS verification.
     Returns response bytes. Raises on final failure.
     """
     last_error = None
-    # First pass: normal SSL; second pass: relaxed SSL
-    ssl_contexts = [_make_ssl_context(verify=True), _make_ssl_context(verify=False)]
+    ctx = _make_ssl_context(verify=True)
 
-    for ctx in ssl_contexts:
-        for attempt in range(_MAX_RETRIES + 1):
-            try:
-                with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
-                    return resp.read()
-            except urllib.error.HTTPError as e:
-                # HTTP errors (4xx/5xx) are final — no point retrying
-                raise
-            except urllib.error.URLError as e:
-                last_error = e
-                reason = str(e.reason) if e.reason else str(e)
-                if attempt < _MAX_RETRIES:
-                    time.sleep(_RETRY_DELAY)
-            except OSError as e:
-                last_error = e
-                if attempt < _MAX_RETRIES:
-                    time.sleep(_RETRY_DELAY)
-        # If we survived the retry loop without success, try next SSL context
+    for attempt in range(_MAX_RETRIES + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                return resp.read()
+        except urllib.error.HTTPError:
+            # HTTP errors (4xx/5xx) are final — no point retrying
+            raise
+        except (urllib.error.URLError, OSError) as e:
+            last_error = e
+            if attempt < _MAX_RETRIES:
+                time.sleep(_RETRY_DELAY)
 
     raise last_error or Exception("Unknown network error")
 
@@ -224,9 +244,17 @@ def _check_via_releases_api() -> "UpdateCheckResult":
 
     for asset in data.get("assets", []):
         if asset["name"].endswith(".zip"):
-            result.download_url = asset["browser_download_url"]
+            candidate_url = asset.get("browser_download_url", "")
+            if not _is_trusted_download_url(candidate_url):
+                result.error = "Untrusted update download URL"
+                return result
+            result.download_url = candidate_url
             result.download_size = asset.get("size", 0)
             break
+
+    sha_match = re.search(r'\b([0-9a-fA-F]{64})\b', result.release_notes or "")
+    if sha_match:
+        result.expected_sha256 = sha_match.group(1).lower()
 
     if remote_version and result.download_url:
         result.update_available = is_newer_version(remote_version, local_version)
@@ -307,15 +335,25 @@ class UpdateDownloader:
         """Cancel the download"""
         self.cancelled = True
     
-    def _download_chunk(self, start, end):
+    def _download_chunk(self, start, end, expect_range: bool = True):
         """Download a specific byte range"""
         if self.cancelled:
             return
-        
+        if not _is_trusted_download_url(self.url):
+            raise ValueError(f"Untrusted download URL: {self.url}")
+
         req = urllib.request.Request(self.url, headers=self.headers)
-        req.add_header('Range', f'bytes={start}-{end}')
-        
-        with urllib.request.urlopen(req) as response:
+        if expect_range and end != '':
+            req.add_header('Range', f'bytes={start}-{end}')
+
+        ctx = _make_ssl_context(verify=True)
+        with urllib.request.urlopen(req, timeout=_TIMEOUT, context=ctx) as response:
+            status = getattr(response, "status", None)
+            expected_statuses = (200, 206) if not expect_range else (206, 200)
+            if status is not None and status not in expected_statuses:
+                raise ValueError(f"Unexpected HTTP status during download: {status}")
+            if expect_range and status == 200 and start > 0:
+                raise ValueError("Server ignored Range header (returned 200 for non-zero offset)")
             with open(self.target_path, 'r+b') as f:
                 f.seek(start)
                 chunk_size = 256 * 1024  # 256KB
@@ -350,9 +388,16 @@ class UpdateDownloader:
     def download(self) -> bool:
         """Execute the download. Returns True on success."""
         try:
+            if not _is_trusted_download_url(self.url):
+                raise ValueError(f"Untrusted download URL: {self.url}")
+
+            ctx = _make_ssl_context(verify=True)
             # Get file size
             req = urllib.request.Request(self.url, headers=self.headers, method='HEAD')
-            with urllib.request.urlopen(req) as response:
+            with urllib.request.urlopen(req, timeout=_TIMEOUT, context=ctx) as response:
+                status = getattr(response, "status", None)
+                if status is not None and status >= 400:
+                    return False
                 self.total_size = int(response.info().get('Content-Length', 0))
                 accept_ranges = response.info().get('Accept-Ranges') == 'bytes'
             
@@ -370,14 +415,19 @@ class UpdateDownloader:
                     for i in range(self.num_threads):
                         start = i * chunk_size
                         end = self.total_size - 1 if i == self.num_threads - 1 else (i + 1) * chunk_size - 1
-                        futures.append(executor.submit(self._download_chunk, start, end))
+                        futures.append(executor.submit(self._download_chunk, start, end, True))
                     for future in futures:
                         future.result()
             else:
                 # Single-thread fallback
-                self._download_chunk(0, self.total_size - 1 if self.total_size > 0 else '')
-            
-            return not self.cancelled
+                self._download_chunk(0, self.total_size - 1 if self.total_size > 0 else '', expect_range=False)
+
+            if self.cancelled:
+                return False
+            if self.total_size > 0 and self.downloaded != self.total_size:
+                print(f"Download incomplete: {self.downloaded} / {self.total_size} bytes")
+                return False
+            return True
         
         except Exception as e:
             print(f"Download error: {e}")
@@ -385,19 +435,39 @@ class UpdateDownloader:
 
 
 def extract_update(zip_path: Path, extract_dir: Path) -> bool:
-    """Extract the downloaded zip to a temporary directory"""
+    """Extract the downloaded zip to a temporary directory with Zip-Slip protection."""
     try:
         if extract_dir.exists():
             shutil.rmtree(extract_dir)
         extract_dir.mkdir(parents=True, exist_ok=True)
-        
+        extract_root = extract_dir.resolve()
+
         with zipfile.ZipFile(zip_path, 'r') as zf:
-            zf.extractall(extract_dir)
+            for info in zf.infolist():
+                target = (extract_root / info.filename).resolve()
+                if not target.is_relative_to(extract_root):
+                    raise ValueError(f"Blocked unsafe archive entry (Zip-Slip): {info.filename}")
+            zf.extractall(extract_root)
         
         return True
     except Exception as e:
         print(f"Extract error: {e}")
+        if extract_dir.exists():
+            shutil.rmtree(extract_dir, ignore_errors=True)
         return False
+
+
+def _validate_exe_name(exe_name: str) -> str:
+    """Validate that exe_name is a simple filename without path separators or shell metacharacters."""
+    if (
+        not exe_name
+        or "/" in exe_name
+        or "\\" in exe_name
+        or ".." in exe_name
+        or _DANGEROUS_BAT_CHARS.search(exe_name)
+    ):
+        raise ValueError(f"Invalid executable name: {exe_name!r}")
+    return exe_name
 
 
 def generate_update_script(
@@ -414,20 +484,32 @@ def generate_update_script(
     4. Updates root-level files (e.g. the main exe) without touching user folders
     5. Cleans up staging files and restarts the app
 
+    Paths are read from process environment variables (set by apply_update).
+    For standalone execution without dangerous shell characters, safe defaults are included.
     Returns the path to the generated script.
     """
+    _validate_exe_name(exe_name)
     staging = Path(staging_dir) if staging_dir is not None else Path(update_source).parent
     staging.mkdir(parents=True, exist_ok=True)
     script_path = staging / "_apply_update.bat"
+
+    def _safe_default_line(var_name: str, val: str) -> str:
+        if _DANGEROUS_BAT_CHARS.search(val):
+            return f'if not defined {var_name} exit /b 1'
+        return f'if not defined {var_name} set "{var_name}={val}"'
+
+    defaults_block = "\n".join([
+        _safe_default_line("APP_ROOT", str(app_root)),
+        _safe_default_line("STAGING_DIR", str(staging)),
+        _safe_default_line("UPDATE_SOURCE", str(update_source)),
+        _safe_default_line("EXE_NAME", exe_name),
+    ])
 
     content_check = f'''@echo off
 chcp 65001 >nul 2>&1
 setlocal ENABLEDELAYEDEXPANSION
 
-set "APP_ROOT={app_root}"
-set "STAGING_DIR={staging}"
-set "UPDATE_SOURCE={update_source}"
-set "EXE_NAME={exe_name}"
+{defaults_block}
 set "PID_FILE=%STAGING_DIR%\\_update_pid.txt"
 set "LOG_FILE=%STAGING_DIR%\\update.log"
 
@@ -511,17 +593,22 @@ REM --- Self-delete script and staging dir (%STAGING_DIR% expands before goto en
     return script_path
 
 
-def apply_update(zip_path: Path, progress_callback=None) -> bool:
+def apply_update(zip_path: Path, progress_callback=None, expected_sha256: str = "") -> bool:
     """
     Apply a downloaded update:
-    1. Extract zip to data/_update/extracted
-    2. Generate update bat script in data/_update/
-    3. Write PID file for the script to wait on
-    4. Launch bat script from %TEMP% so _internal/ is not locked
-    5. Signal the app to close
+    1. Verify SHA-256 checksum (if provided)
+    2. Extract zip to data/_update/extracted (with Zip-Slip check)
+    3. Generate update bat script in data/_update/
+    4. Write PID file for the script to wait on
+    5. Launch bat script from %TEMP% with env vars so _internal/ is not locked
+    6. Signal the app to close
     """
     app_root = get_app_root()
     if not can_auto_update(app_root):
+        return False
+
+    if expected_sha256 and not verify_sha256(zip_path, expected_sha256):
+        print("Update SHA-256 verification failed")
         return False
 
     staging_dir = get_update_staging_dir()
@@ -549,11 +636,18 @@ def apply_update(zip_path: Path, progress_callback=None) -> bool:
     if progress_callback:
         progress_callback(status="launching")
 
+    env = os.environ.copy()
+    env["APP_ROOT"] = str(app_root)
+    env["STAGING_DIR"] = str(staging_dir)
+    env["UPDATE_SOURCE"] = str(update_dir)
+    env["EXE_NAME"] = exe_name
+
     # 0x08000000 is CREATE_NO_WINDOW; run from temp dir so app_root/_internal is not locked
     subprocess.Popen(
         ['cmd', '/c', str(script_path)],
         creationflags=0x08000000,
-        cwd=tempfile.gettempdir()
+        cwd=tempfile.gettempdir(),
+        env=env,
     )
 
     return True

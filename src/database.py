@@ -324,9 +324,9 @@ def init_database(db_file: Path, log_func: Callable[[str], None] = print):
                     INSERT INTO audiobook_covers (audiobook_id, original_path, cached_path, is_selected, source_type)
                     SELECT id, cover_path, cached_cover_path, 1, 'file'
                     FROM audiobooks
-                    WHERE (cover_path IS NOT NULL AND cover_path != '') OR (cached_cover_path IS NOT NULL AND cached_cover_path != '')
+                    WHERE cached_cover_path IS NOT NULL AND cached_cover_path != ''
                 """)
-        except sqlite3.OperationalError:
+        except (sqlite3.OperationalError, sqlite3.IntegrityError):
             pass
             
         # File Metadata Cache table for faster rescanning
@@ -1055,6 +1055,11 @@ class DatabaseManager:
         finally:
             conn.close()
 
+    @staticmethod
+    def _escape_like(value: str) -> str:
+        """Escape SQL LIKE wildcard characters (\\, %, _)."""
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
     def delete_folder(self, folder_path: str):
         """Recursively delete a folder and all its contents (audiobooks and subfolders) from the database"""
         if not folder_path:
@@ -1065,10 +1070,10 @@ class DatabaseManager:
             cursor = conn.cursor()
             cursor.execute("PRAGMA foreign_keys = ON")
             # Delete the folder itself and everything starting with 'folder_path\'
-            pattern = folder_path + os.sep + '%'
+            pattern = self._escape_like(folder_path + os.sep) + '%'
             cursor.execute('''
                 DELETE FROM audiobooks 
-                WHERE path = ? OR path LIKE ?
+                WHERE path = ? OR path LIKE ? ESCAPE '\\'
             ''', (folder_path, pattern))
             conn.commit()
         except sqlite3.Error as e:
@@ -1085,10 +1090,10 @@ class DatabaseManager:
         conn = sqlite3.connect(self.db_file)
         try:
             cursor = conn.cursor()
-            pattern = folder_path + os.sep + '%'
+            pattern = self._escape_like(folder_path + os.sep) + '%'
             cursor.execute('''
                 SELECT name, is_folder FROM audiobooks 
-                WHERE path LIKE ?
+                WHERE path LIKE ? ESCAPE '\\'
                 ORDER BY is_folder DESC, name ASC
             ''', (pattern,))
             return cursor.fetchall()
@@ -1466,10 +1471,23 @@ class DatabaseManager:
         finally:
             conn.close()
 
+    ALLOWED_METADATA_COLUMNS = frozenset({
+        "name", "author", "title", "narrator",
+        "tag_author", "tag_title", "tag_narrator", "tag_year",
+        "language", "year_written", "year_recorded",
+        "series", "series_index", "genre", "description",
+        "publisher", "comments", "use_id3_tags",
+        "is_favorite", "is_available", "playback_speed",
+    })
+
     def update_multiple_audiobooks_metadata_fields(self, audiobook_ids: List[int], fields: dict):
         """Update specific metadata fields for multiple audiobooks"""
         if not audiobook_ids or not fields:
             return
+
+        invalid_cols = [col for col in fields if col not in self.ALLOWED_METADATA_COLUMNS]
+        if invalid_cols:
+            raise ValueError(f"Disallowed metadata column(s): {', '.join(invalid_cols)}")
 
         conn = sqlite3.connect(self.db_file)
         try:
@@ -1780,13 +1798,14 @@ class DatabaseManager:
         finally:
             conn.close()
 
-    def update_file_extension(self, old_path: str, new_path: str, bitrate: str = ""):
+    def update_file_extension(self, old_path: str, new_path: str, bitrate: str = "", audiobook_id: Optional[int] = None):
         """Update file paths and names in audiobook_files and bookmarks after conversion.
         
         Args:
             old_path: The original full file path (e.g., .../book/chapter1.mp3)
             new_path: The new full file path (e.g., .../book/chapter1.opus)
             bitrate: The target bitrate string (e.g., '48k')
+            audiobook_id: Optional explicit audiobook ID to scope updates
         """
         import os
         old_name = os.path.basename(old_path)
@@ -1803,37 +1822,42 @@ class DatabaseManager:
         conn = sqlite3.connect(self.db_file)
         try:
             cursor = conn.cursor()
-            
-            # Update audiobook_files table
-            cursor.execute('''
-                UPDATE audiobook_files
-                SET file_path = ?, file_name = ?
-                WHERE file_path = ?
-            ''', (new_path, new_name, old_path))
-            
-            # Also try matching by file_name only (relative paths)
-            cursor.execute('''
-                UPDATE audiobook_files
-                SET file_path = REPLACE(file_path, ?, ?),
-                    file_name = ?
-                WHERE file_name = ?
-            ''', (old_name, new_name, new_name, old_name))
-            
-            # Update bookmarks referencing this file
-            cursor.execute('''
-                UPDATE bookmarks
-                SET file_name = ?
-                WHERE file_name = ?
-            ''', (new_name, old_name))
-            
-            # Update codec/container/bitrate for the parent audiobook
-            cursor.execute('''
-                SELECT audiobook_id FROM audiobook_files
-                WHERE file_name = ?
-                LIMIT 1
-            ''', (new_name,))
-            row = cursor.fetchone()
-            if row:
+
+            # Resolve target audiobook_id from exact old_path if not explicitly provided
+            if audiobook_id is None:
+                cursor.execute(
+                    "SELECT audiobook_id FROM audiobook_files WHERE file_path = ? LIMIT 1",
+                    (old_path,),
+                )
+                row = cursor.fetchone()
+                if row:
+                    audiobook_id = row[0]
+
+            if audiobook_id is not None:
+                # Update exact file_path within the target audiobook
+                cursor.execute('''
+                    UPDATE audiobook_files
+                    SET file_path = ?, file_name = ?
+                    WHERE file_path = ? AND audiobook_id = ?
+                ''', (new_path, new_name, old_path, audiobook_id))
+
+                # Fallback for relative paths within the same audiobook_id only
+                if cursor.rowcount == 0:
+                    cursor.execute('''
+                        UPDATE audiobook_files
+                        SET file_path = REPLACE(file_path, ?, ?),
+                            file_name = ?
+                        WHERE file_name = ? AND audiobook_id = ?
+                    ''', (old_name, new_name, new_name, old_name, audiobook_id))
+
+                # Update bookmarks strictly for this audiobook_id
+                cursor.execute('''
+                    UPDATE bookmarks
+                    SET file_name = ?
+                    WHERE file_name = ? AND audiobook_id = ?
+                ''', (new_name, old_name, audiobook_id))
+
+                # Update codec/container/bitrate for the parent audiobook
                 if bitrate_value:
                     cursor.execute('''
                         UPDATE audiobooks
@@ -1841,14 +1865,21 @@ class DatabaseManager:
                             bitrate_min = ?, bitrate_max = ?,
                             bitrate_mode = 'VBR'
                         WHERE id = ?
-                    ''', (bitrate_value, bitrate_value, row[0]))
+                    ''', (bitrate_value, bitrate_value, audiobook_id))
                 else:
                     cursor.execute('''
                         UPDATE audiobooks
                         SET codec = 'opus', container = 'ogg',
                             bitrate_mode = 'VBR'
                         WHERE id = ?
-                    ''', (row[0],))
+                    ''', (audiobook_id,))
+            else:
+                # Exact path fallback only — never update unrelated books by bare file_name
+                cursor.execute('''
+                    UPDATE audiobook_files
+                    SET file_path = ?, file_name = ?
+                    WHERE file_path = ?
+                ''', (new_path, new_name, old_path))
             
             conn.commit()
         except sqlite3.Error as e:

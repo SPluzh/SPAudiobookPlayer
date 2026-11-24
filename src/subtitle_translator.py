@@ -34,7 +34,7 @@ class TranslationWorker(QThread):
         import urllib.error
         import urllib.parse
         import urllib.request
-        context = ssl._create_unverified_context()
+        context = ssl.create_default_context()
 
         try:
             if self.provider in ("freedict", "free_dictionary"):
