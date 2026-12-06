@@ -31,7 +31,8 @@
         "show_detailed_info": "Show Detailed Info (List View)",
         "show_status_triangle": "Show Status Triangle",
         "show_statusbar": "Show Window Status Bar",
-        "remember_filter_folders": "Remember folders for each filter"
+        "remember_filter_folders": "Remember folders for each filter",
+        "micro_interface": "Micro Player"
     },
     "bookmarks": {
         "edit_title": "Edit Bookmark",
@@ -694,5 +695,11 @@
         "grid_narrator_size_tooltip": "Narrator font size in Grid View",
         "grid_title_size_label": "Title Size:",
         "grid_title_size_tooltip": "Book title font size in Grid View"
+    },
+    "micro": {
+        "opacity": "Opacity",
+        "restore": "Restore Main Window",
+        "quit": "Quit",
+        "drag_tooltip": "Drag to move • Double-click to restore"
     }
 }

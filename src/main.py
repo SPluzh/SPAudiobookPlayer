@@ -36,6 +36,7 @@ from PyQt6.QtWidgets import (
     QTextEdit,
     QSizePolicy,
     QGraphicsBlurEffect,
+    QToolTip,
 )
 from PyQt6.QtCore import (
     Qt,
@@ -71,7 +72,7 @@ from styles import StyleManager
 import ctypes
 from ctypes import wintypes
 from hotkeys import HotKeyManager
-from player import PlayerWidget, PlaybackController
+from player import PlayerWidget, PlaybackController, MicroPlayerWidget
 from translations import (
     tr,
     trf,
@@ -280,6 +281,8 @@ class AudiobookPlayerWindow(QMainWindow):
             print(f"Failed to create delegate: {e}")
 
         # Interface assembly and event mapping
+        self.micro_player: Optional[MicroPlayerWidget] = None
+        self.micro_interface = False
         self.setup_ui()
         self.setup_menu()
         self.connect_signals()
@@ -674,6 +677,16 @@ class AudiobookPlayerWindow(QMainWindow):
         self.minimal_interface_action.triggered.connect(self.toggle_minimal_interface)
         view_menu.addAction(self.minimal_interface_action)
 
+        # Micro Player Toggle
+        self.micro_interface_action = QAction(tr("menu.micro_interface"), self)
+        self.micro_interface_action.setCheckable(True)
+        self.micro_interface_action.setChecked(
+            getattr(self, "micro_interface", False)
+        )
+        self.micro_interface_action.setShortcut("Shift+P")
+        self.micro_interface_action.triggered.connect(self.toggle_micro_interface)
+        view_menu.addAction(self.micro_interface_action)
+
         # Always on Top Toggle
         self.always_on_top_action = QAction(tr("menu.always_on_top"), self)
         self.always_on_top_action.setCheckable(True)
@@ -762,6 +775,9 @@ class AudiobookPlayerWindow(QMainWindow):
             self.library_widget.load_icons()
         if hasattr(self, "thumbnail_buttons") and self.thumbnail_buttons:
             self.thumbnail_buttons.refresh_icons()
+        if getattr(self, "micro_player", None):
+            self.micro_player.setWindowIcon(self.windowIcon())
+            self.micro_player.load_icons()
 
     def change_language(self, language: str):
         """Update the application's language preference and immediately refresh all UI components without requiring a restart"""
@@ -786,6 +802,8 @@ class AudiobookPlayerWindow(QMainWindow):
         if hasattr(self, "player_widget"):
             self.player_widget.play_btn.visualizer_enabled = checked
             self.player_widget.play_btn.update()
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_visualizer_enabled(checked)
         self.save_settings()
 
     def toggle_nesting_lines(self, checked: bool):
@@ -911,6 +929,132 @@ class AudiobookPlayerWindow(QMainWindow):
         if hasattr(self, "taskbar_progress"):
             self.taskbar_progress.refresh_state()
 
+    def _ensure_micro_player(self) -> MicroPlayerWidget:
+        """Lazily create and wire up the floating MicroPlayerWidget."""
+        if self.micro_player is None:
+            micro = MicroPlayerWidget()
+            micro.setWindowIcon(self.windowIcon())
+            micro.set_player(self.player)
+            micro.set_visualizer_enabled(getattr(self, "show_visualizer", True))
+            micro.play_clicked.connect(self.toggle_play)
+            micro.rewind_clicked.connect(self.playback_controller.rewind)
+            micro.volume_step_requested.connect(self._on_micro_volume_step)
+            micro.speed_changed.connect(self._on_micro_speed_changed)
+            micro.restore_requested.connect(lambda: self.toggle_micro_interface(False))
+            micro.always_on_top_toggled.connect(self._on_micro_always_on_top_toggled)
+            micro.opacity_changed.connect(self._on_micro_opacity_changed)
+            self.micro_player = micro
+        return self.micro_player
+
+    def _on_micro_volume_step(self, delta: int):
+        """Adjust playback volume from the micro player scroll wheel."""
+        new_vol = max(0, min(100, self.player.vol_pos + delta))
+        if hasattr(self, "player_widget") and hasattr(self.player_widget, "volume_slider"):
+            self.player_widget.volume_slider.setValue(new_vol)
+        else:
+            self.player.set_volume(new_vol)
+        if getattr(self, "micro_player", None) and self.micro_player.isVisible():
+            pos = self.micro_player.mapToGlobal(
+                QPoint(self.micro_player.width() // 2, -24)
+            )
+            QToolTip.showText(
+                pos,
+                f"{tr('player.volume')}: {trf('formats.percent', value=new_vol)}",
+                self.micro_player,
+                self.micro_player.rect(),
+                1200,
+            )
+
+    def _on_micro_always_on_top_toggled(self, enabled: bool):
+        self.micro_always_on_top = bool(enabled)
+        self.save_settings()
+
+    def _on_micro_opacity_changed(self, opacity: float):
+        self.micro_opacity = float(opacity)
+        self.save_settings()
+
+    def _on_micro_speed_changed(self, value: int):
+        if hasattr(self, "player_widget") and hasattr(self.player_widget, "set_speed"):
+            self.player_widget.set_speed(value)
+        else:
+            self.on_speed_changed(value)
+
+    def toggle_micro_interface(self, enabled: bool):
+        """Switch between the main window (Normal/Minimal) and the floating Micro Player."""
+        enabled = bool(enabled)
+        if enabled == getattr(self, "micro_interface", False) and (
+            not enabled or (self.micro_player is not None and self.micro_player.isVisible())
+        ):
+            return
+
+        self.micro_interface = enabled
+        if hasattr(self, "micro_interface_action"):
+            self.micro_interface_action.setChecked(enabled)
+
+        if enabled:
+            micro = self._ensure_micro_player()
+
+            # Preserve current geometry for the active main window mode before hiding
+            if getattr(self, "minimal_interface", False):
+                self.minimal_geometry = self.saveGeometry().toHex().data().decode()
+            else:
+                self.normal_geometry = self.saveGeometry().toHex().data().decode()
+
+            self.hide()
+
+            saved_x = getattr(self, "micro_x", None)
+            saved_y = getattr(self, "micro_y", None)
+            saved_pos = (
+                QPoint(saved_x, saved_y)
+                if saved_x is not None and saved_y is not None
+                else None
+            )
+            micro.position_safely(saved_pos)
+            micro.set_always_on_top(getattr(self, "micro_always_on_top", True))
+            micro.set_opacity_level(getattr(self, "micro_opacity", 1.0))
+            micro.set_speed(self.player.speed_pos)
+            micro.set_visualizer_enabled(getattr(self, "show_visualizer", True))
+            micro.set_playing(self.player.is_playing())
+            micro.set_stream_loading(
+                getattr(self.playback_controller, "_url_loading", False)
+            )
+            title = (
+                self.playback_controller.get_audiobook_title()
+                if self.playback_controller.current_audiobook_path
+                else ""
+            )
+            micro.set_book_title(title)
+            total_pos = (
+                self.playback_controller.get_current_position()
+                if self.playback_controller.current_audiobook_path
+                else 0.0
+            )
+            micro.update_book_progress(
+                total_pos, self.playback_controller.total_duration
+            )
+            micro.show()
+            micro.activateWindow()
+        else:
+            if getattr(self, "micro_player", None):
+                self.micro_x = self.micro_player.x()
+                self.micro_y = self.micro_player.y()
+                self.micro_player.hide()
+
+            self.show()
+            self.activateWindow()
+            self.raise_()
+
+            if getattr(self, "minimal_interface", False) and getattr(
+                self, "minimal_geometry", None
+            ):
+                self.restoreGeometry(QByteArray.fromHex(self.minimal_geometry.encode()))
+            elif getattr(self, "normal_geometry", None):
+                self.restoreGeometry(QByteArray.fromHex(self.normal_geometry.encode()))
+
+            if hasattr(self, "taskbar_progress"):
+                self.taskbar_progress.refresh_state()
+            self.save_settings()
+
     def toggle_always_on_top(self, enabled: bool):
         """Toggle the 'Always on Top' window state using standard Qt methods"""
         self.always_on_top = enabled
@@ -973,6 +1117,8 @@ class AudiobookPlayerWindow(QMainWindow):
         # Refresh player controls
         if hasattr(self, "player_widget"):
             self.player_widget.update_texts()
+        if getattr(self, "micro_player", None):
+            self.micro_player.update_texts()
 
         # Refresh library filters and search fields
         if hasattr(self, "library_widget"):
@@ -1351,6 +1497,18 @@ class AudiobookPlayerWindow(QMainWindow):
         self.show_statusbar = config.getboolean(
             "Display", "show_statusbar", fallback=False
         )
+        raw_micro_x = config.get("Display", "micro_x", fallback="")
+        raw_micro_y = config.get("Display", "micro_y", fallback="")
+        try:
+            self.micro_x = int(raw_micro_x) if raw_micro_x != "" else None
+            self.micro_y = int(raw_micro_y) if raw_micro_y != "" else None
+        except ValueError:
+            self.micro_x = None
+            self.micro_y = None
+        self.micro_opacity = config.getfloat("Display", "micro_opacity", fallback=1.0)
+        self.micro_always_on_top = config.getboolean(
+            "Display", "micro_always_on_top", fallback=True
+        )
         self.show_subtitles = config.getboolean(
             "Player", "show_subtitles", fallback=False
         )
@@ -1639,6 +1797,16 @@ class AudiobookPlayerWindow(QMainWindow):
         config["Display"]["theme"] = self.current_theme
         config["Display"]["always_on_top"] = str(self.always_on_top)
         config["Display"]["show_statusbar"] = str(self.show_statusbar)
+        if getattr(self, "micro_player", None) and self.micro_player.isVisible():
+            self.micro_x = self.micro_player.x()
+            self.micro_y = self.micro_player.y()
+        if getattr(self, "micro_x", None) is not None and getattr(self, "micro_y", None) is not None:
+            config["Display"]["micro_x"] = str(self.micro_x)
+            config["Display"]["micro_y"] = str(self.micro_y)
+        config["Display"]["micro_opacity"] = str(getattr(self, "micro_opacity", 1.0))
+        config["Display"]["micro_always_on_top"] = str(
+            getattr(self, "micro_always_on_top", True)
+        )
 
         # Appearance Persistence
         if "Appearance" not in config:
@@ -2296,6 +2464,9 @@ class AudiobookPlayerWindow(QMainWindow):
         else:
             self.taskbar_progress.set_paused()
         self.player_widget.set_playing(self.player.is_playing())
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_stream_loading(False)
+            self.micro_player.set_playing(self.player.is_playing())
 
         # Sync the listening tracker for statistics
         if hasattr(self, 'listening_tracker') and self.playback_controller.current_audiobook_id:
@@ -2328,6 +2499,8 @@ class AudiobookPlayerWindow(QMainWindow):
         # Revise window title to include the book's title
         title = self.playback_controller.get_audiobook_title()
         self.setWindowTitle(trf("window.title_with_book", title=title))
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_book_title(title)
 
         # Populate the playlist widget with the book's file list
         self.player_widget.load_files(
@@ -2459,6 +2632,9 @@ class AudiobookPlayerWindow(QMainWindow):
                 self.library_widget.update_tile_playback_state()
 
         self.player_widget.set_playing(self.player.is_playing())
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_stream_loading(False)
+            self.micro_player.set_playing(self.player.is_playing())
 
         # Synchronize taskbar thumbnail buttons
         if hasattr(self, "thumbnail_buttons"):
@@ -2612,6 +2788,8 @@ class AudiobookPlayerWindow(QMainWindow):
     def on_speed_changed(self, value: int):
         """Adjust the audio playback speed and persist the new preference to the database for the active book"""
         self.player.set_speed(value)
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_speed(value)
         if self.playback_controller.current_audiobook_id:
             self.db_manager.update_audiobook_speed(
                 self.playback_controller.current_audiobook_id, value / 10.0
@@ -2727,12 +2905,16 @@ class AudiobookPlayerWindow(QMainWindow):
     def on_stream_load_start(self, url: str):
         """Handle network stream load start by showing connecting message"""
         self.player_widget.set_stream_loading(True)
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_stream_loading(True)
         msg = tr("player.connecting", "Connecting...")
         self.statusBar().showMessage(msg)
 
     def on_stream_load_error(self, url: str):
         """Handle network stream load failure by showing network error message"""
         self.player_widget.set_stream_loading(False)
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_stream_loading(False)
         self.statusBar().showMessage(tr("player.network_error", "Network error"), 5000)
 
     def update_ui(self):
@@ -2790,6 +2972,11 @@ class AudiobookPlayerWindow(QMainWindow):
 
         # Synchronize play/pause button aesthetics
         self.player_widget.set_playing(self.player.is_playing())
+        if getattr(self, "micro_player", None) and self.micro_player.isVisible():
+            self.micro_player.update_book_progress(
+                total_pos, self.playback_controller.total_duration
+            )
+            self.micro_player.set_playing(self.player.is_playing())
 
         # Update listening statistics tracker
         if hasattr(self, 'listening_tracker'):
@@ -3823,6 +4010,12 @@ class AudiobookPlayerWindow(QMainWindow):
             and hasattr(self.player_widget.play_btn, "stop")
         ):
             self.player_widget.play_btn.stop()
+        if getattr(self, "micro_player", None):
+            if self.micro_player.isVisible():
+                self.micro_x = self.micro_player.x()
+                self.micro_y = self.micro_player.y()
+            self.micro_player.stop()
+            self.micro_player.close()
 
         # Clean up background threads in library (e.g., CoverLoader, scanner)
         if hasattr(self, "library_widget") and hasattr(self.library_widget, "cleanup"):

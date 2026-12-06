@@ -5,10 +5,10 @@ from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QSlider, 
     QLabel, QProgressBar, QListWidget, QListWidgetItem, QSizePolicy,
     QFrame, QGridLayout, QStyle, QStyleOptionSlider, QStyleOptionProgressBar,
-    QSplitter
+    QSplitter, QMenu, QWidgetAction
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QRect, QTimer, pyqtProperty
-from PyQt6.QtGui import QPainter, QPen, QColor, QPaintEvent, QIcon
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QRect, QRectF, QTimer, pyqtProperty
+from PyQt6.QtGui import QPainter, QPen, QColor, QBrush, QPaintEvent, QIcon, QAction, QActionGroup
 
 from bass_player import BassPlayer
 from database import DatabaseManager
@@ -2062,3 +2062,570 @@ class PlayerWidget(QWidget):
 
         if hasattr(self, 'subtitle_panel') and self.subtitle_panel:
              self.subtitle_panel.update_texts()
+
+
+def get_screen_available_geometry(screen) -> QRect:
+    """Return accurate logical availableGeometry() for a screen (working around Qt6 Win32 DPI bug)."""
+    if screen is None:
+        return QRect(0, 0, 1920, 1080)
+
+    geo = screen.geometry()
+    avail = screen.availableGeometry()
+
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _MONITORINFO(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", wintypes.DWORD),
+                    ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT),
+                    ("dwFlags", wintypes.DWORD),
+                ]
+
+            dpr = screen.devicePixelRatio() or 1.0
+            center = geo.center()
+            # Map Qt logical screen center to Win32 physical coords via MonitorFromPoint
+            pt = wintypes.POINT(int(round(center.x() * dpr)), int(round(center.y() * dpr)))
+            hmon = ctypes.windll.user32.MonitorFromPoint(pt, 2)  # MONITOR_DEFAULTTONEAREST
+            if hmon:
+                mi = _MONITORINFO()
+                mi.cbSize = ctypes.sizeof(_MONITORINFO)
+                if ctypes.windll.user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                    m, w = mi.rcMonitor, mi.rcWork
+                    x = geo.x() + round((w.left - m.left) / dpr)
+                    y = geo.y() + round((w.top - m.top) / dpr)
+                    width = round((w.right - w.left) / dpr)
+                    height = round((w.bottom - w.top) / dpr)
+                    fixed = QRect(x, y, width, height).intersected(geo)
+                    if fixed.isValid():
+                        return fixed
+        except Exception:
+            pass
+
+    intersected = avail.intersected(geo)
+    return intersected if intersected.isValid() else avail
+
+
+def snap_point_to_rect(
+    pos: QPoint, size: QSize, bounds: QRect, snap_distance: int = 16
+) -> QPoint:
+    """Keep widget inside bounds and snap to edges/corners within snap_distance."""
+    min_x = bounds.x()
+    max_x = max(min_x, bounds.x() + bounds.width() - size.width())
+    min_y = bounds.y()
+    max_y = max(min_y, bounds.y() + bounds.height() - size.height())
+
+    x = max(min_x, min(pos.x(), max_x))
+    y = max(min_y, min(pos.y(), max_y))
+
+    if abs(x - min_x) <= snap_distance:
+        x = min_x
+    elif abs(x - max_x) <= snap_distance:
+        x = max_x
+
+    if abs(y - min_y) <= snap_distance:
+        y = min_y
+    elif abs(y - max_y) <= snap_distance:
+        y = max_y
+
+    return QPoint(x, y)
+
+
+def clamp_point_to_screens(
+    pos: Optional[QPoint], size: QSize, screen_rects: List[QRect], margin: int = 8
+) -> QPoint:
+    """Ensure saved position is visible on an active screen, falling back to primary bottom-right."""
+    if not screen_rects:
+        return pos if pos is not None else QPoint(margin, margin)
+
+    primary = screen_rects[0]
+    default_x = max(primary.x(), primary.x() + primary.width() - size.width() - margin)
+    default_y = max(primary.y(), primary.y() + primary.height() - size.height() - margin)
+    default_pos = QPoint(default_x, default_y)
+
+    if pos is None:
+        return default_pos
+
+    widget_rect = QRect(pos, size)
+    min_overlap_w = min(24, size.width())
+    min_overlap_h = min(24, size.height())
+
+    for rect in screen_rects:
+        intersection = widget_rect.intersected(rect)
+        if intersection.width() >= min_overlap_w and intersection.height() >= min_overlap_h:
+            return snap_point_to_rect(pos, size, rect, snap_distance=0)
+
+    return default_pos
+
+
+class MicroDragHandle(QWidget):
+    """Compact vertical grip handle for dragging and double-clicking to restore."""
+
+    double_clicked = pyqtSignal()
+
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setObjectName("microDragHandle")
+        self.setFixedWidth(12)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.update_texts()
+        self._hovered = False
+
+    def update_texts(self):
+        self.setToolTip(tr("micro.drag_tooltip"))
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        event.ignore()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+        event.ignore()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.double_clicked.emit()
+            event.accept()
+            return
+        event.ignore()
+
+    def paintEvent(self, event: QPaintEvent):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        dot_color = QColor("#a0a0a0")
+        try:
+            from styles import StyleManager
+
+            prop_name = "delegate_accent" if self._hovered else "delegate_text_dim"
+            _, theme_color = StyleManager.get_theme_property(prop_name)
+            if theme_color and theme_color.isValid():
+                dot_color = QColor(theme_color)
+        except Exception:
+            if self._hovered:
+                dot_color = QColor("#018574")
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(dot_color))
+
+        cols = 2
+        rows = 4
+        dot_size = 2.2
+        col_gap = 4.0
+        row_gap = 5.0
+        total_w = (cols - 1) * col_gap + dot_size
+        total_h = (rows - 1) * row_gap + dot_size
+        start_x = (self.width() - total_w) / 2.0
+        start_y = (self.height() - total_h) / 2.0
+
+        for r in range(rows):
+            for c in range(cols):
+                x = start_x + c * col_gap
+                y = start_y + r * row_gap
+                painter.drawEllipse(QRectF(x, y, dot_size, dot_size))
+
+
+class MicroPlayerWidget(QWidget):
+    """Ultra-compact floating player widget for corner/overlay playback control."""
+
+    play_clicked = pyqtSignal()
+    rewind_clicked = pyqtSignal(int)
+    volume_step_requested = pyqtSignal(int)
+    speed_changed = pyqtSignal(int)
+    restore_requested = pyqtSignal()
+    always_on_top_toggled = pyqtSignal(bool)
+    opacity_changed = pyqtSignal(float)
+
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setObjectName("microPlayerWindow")
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFixedSize(196, 50)
+
+        self._is_playing = False
+        self._always_on_top = True
+        self._opacity = 1.0
+        self._speed_pos = 10
+        self._book_title = ""
+        self._dragging = False
+        self._drag_offset = QPoint()
+
+        self._setup_ui()
+        self.load_icons()
+        self.update_texts()
+
+    def _setup_ui(self):
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+
+        self.container = QFrame(self)
+        self.container.setObjectName("microPlayerContainer")
+        root_layout.addWidget(self.container)
+
+        main_layout = QHBoxLayout(self.container)
+        main_layout.setContentsMargins(2, 4, 5, 4)
+        main_layout.setSpacing(3)
+
+        self.drag_handle = MicroDragHandle(self.container)
+        self.drag_handle.double_clicked.connect(self.restore_requested.emit)
+        main_layout.addWidget(self.drag_handle)
+
+        right_col = QVBoxLayout()
+        right_col.setContentsMargins(0, 0, 0, 0)
+        right_col.setSpacing(3)
+
+        controls_row = QHBoxLayout()
+        controls_row.setContentsMargins(0, 0, 0, 0)
+        controls_row.setSpacing(3)
+
+        self.btn_rw10 = QPushButton(self.container)
+        self.btn_rw10.setObjectName("microRewindBtn")
+        self.btn_rw10.setFixedSize(32, 32)
+        self.btn_rw10.setIconSize(QSize(18, 18))
+        self.btn_rw10.clicked.connect(lambda: self.rewind_clicked.emit(-10))
+        controls_row.addWidget(self.btn_rw10)
+
+        self.play_btn = VisualizerButton(self.container)
+        self.play_btn.setObjectName("microPlayBtn")
+        self.play_btn.setFixedHeight(32)
+        self.play_btn.setMinimumWidth(52)
+        self.play_btn.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self.play_btn.setIconSize(QSize(18, 18))
+        self.play_btn.clicked.connect(self.play_clicked.emit)
+        controls_row.addWidget(self.play_btn, 1)
+
+        self.btn_ff10 = QPushButton(self.container)
+        self.btn_ff10.setObjectName("microRewindBtn")
+        self.btn_ff10.setFixedSize(32, 32)
+        self.btn_ff10.setIconSize(QSize(18, 18))
+        self.btn_ff10.clicked.connect(lambda: self.rewind_clicked.emit(10))
+        controls_row.addWidget(self.btn_ff10)
+
+        self.btn_restore = QPushButton(self.container)
+        self.btn_restore.setObjectName("microRestoreBtn")
+        self.btn_restore.setFixedSize(26, 32)
+        self.btn_restore.setIconSize(QSize(14, 14))
+        self.btn_restore.clicked.connect(self.restore_requested.emit)
+        controls_row.addWidget(self.btn_restore)
+
+        right_col.addLayout(controls_row)
+
+        self.progress_bar = QProgressBar(self.container)
+        self.progress_bar.setObjectName("microBookProgressBar")
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setRange(0, 1000)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFixedHeight(4)
+        self.progress_bar.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
+        )
+        right_col.addWidget(self.progress_bar)
+
+        main_layout.addLayout(right_col, 1)
+
+    def set_player(self, player):
+        self.play_btn.set_player(player)
+
+    def set_visualizer_enabled(self, enabled: bool):
+        self.play_btn.visualizer_enabled = bool(enabled)
+        self.play_btn.update()
+
+    def set_stream_loading(self, loading: bool):
+        self.play_btn.set_loading(bool(loading))
+
+    def set_playing(self, is_playing: bool):
+        self._is_playing = bool(is_playing)
+        self.play_btn.setIcon(self.pause_icon if self._is_playing else self.play_icon)
+        self.play_btn.setToolTip(
+            tr("player.pause") if self._is_playing else tr("player.play")
+        )
+
+    def set_book_title(self, title: str):
+        self._book_title = title or ""
+
+    def update_book_progress(self, current_total: float, total_duration: float):
+        if total_duration > 0:
+            ratio = max(0.0, min(1.0, current_total / total_duration))
+            val = int(round(ratio * 1000))
+            pct = int(round(ratio * 100))
+        else:
+            val = 0
+            pct = 0
+
+        self.progress_bar.setValue(val)
+        cur_str = format_time(max(0.0, current_total))
+        tot_str = format_time(max(0.0, total_duration))
+        progress_line = f"{cur_str} / {tot_str} ({pct}%)"
+        tooltip = f"{self._book_title}\n{progress_line}" if self._book_title else progress_line
+        self.progress_bar.setToolTip(tooltip)
+        self.container.setToolTip(tooltip)
+
+    def set_always_on_top(self, enabled: bool):
+        self._always_on_top = bool(enabled)
+        was_visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self._always_on_top)
+        if was_visible:
+            self.show()
+
+    def set_opacity_level(self, opacity: float):
+        clamped = max(0.3, min(1.0, float(opacity)))
+        self._opacity = clamped
+        self.setWindowOpacity(clamped)
+
+    def set_speed(self, value: int):
+        self._speed_pos = max(5, min(30, int(value)))
+
+    def position_safely(self, saved_pos: Optional[QPoint]):
+        screens = QApplication.screens()
+        screen_rects = [get_screen_available_geometry(s) for s in screens] if screens else []
+        target = clamp_point_to_screens(saved_pos, self.size(), screen_rects)
+        self.move(target)
+
+    def load_icons(self):
+        self.play_icon = get_icon("play")
+        self.pause_icon = get_icon("pause")
+        self.btn_rw10.setIcon(get_icon("rewind_10"))
+        self.btn_ff10.setIcon(get_icon("forward_10"))
+        self.btn_restore.setIcon(get_icon("expand"))
+        self.set_playing(self._is_playing)
+
+    def update_texts(self):
+        self.drag_handle.update_texts()
+        self.btn_rw10.setToolTip(tr("player.rewind_10"))
+        self.btn_ff10.setToolTip(tr("player.forward_10"))
+        self.btn_restore.setToolTip(tr("micro.restore"))
+        self.play_btn.setToolTip(
+            tr("player.pause") if self._is_playing else tr("player.play")
+        )
+
+    def stop(self):
+        if hasattr(self, "play_btn") and hasattr(self.play_btn, "stop"):
+            self.play_btn.stop()
+
+    def _current_screen_bounds(self, global_pos: Optional[QPoint] = None) -> QRect:
+        screen = None
+        if global_pos is not None:
+            screen = QApplication.screenAt(global_pos)
+        if screen is None:
+            screen = self.screen() or QApplication.primaryScreen()
+        return get_screen_available_geometry(screen)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self.restore_requested.emit()
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._dragging = True
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            global_pt = event.globalPosition().toPoint()
+            target = global_pt - self._drag_offset
+            snapped = snap_point_to_rect(
+                target, self.size(), self._current_screen_bounds(global_pt)
+            )
+            self.move(snapped)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
+            self._dragging = False
+            self.drag_handle.setCursor(Qt.CursorShape.OpenHandCursor)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.restore_requested.emit()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def wheelEvent(self, event):
+        delta = event.angleDelta().y()
+        if delta > 0:
+            self.volume_step_requested.emit(5)
+        elif delta < 0:
+            self.volume_step_requested.emit(-5)
+        event.accept()
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        mods = event.modifiers()
+        if key == Qt.Key.Key_Escape or (
+            key == Qt.Key.Key_P and bool(mods & Qt.KeyboardModifier.ShiftModifier)
+        ):
+            self.restore_requested.emit()
+            event.accept()
+            return
+        if key == Qt.Key.Key_Space:
+            self.play_clicked.emit()
+            event.accept()
+            return
+        if key == Qt.Key.Key_Left:
+            self.rewind_clicked.emit(-10)
+            event.accept()
+            return
+        if key == Qt.Key.Key_Right:
+            self.rewind_clicked.emit(10)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def _create_menu_slider_action(
+        self,
+        menu: QMenu,
+        title: str,
+        minimum: int,
+        maximum: int,
+        value: int,
+        step: int,
+        formatter,
+        on_changed,
+    ):
+        """Create a QWidgetAction row with title, horizontal slider, and live value label."""
+        row_widget = QWidget(menu)
+        row_widget.setObjectName("microMenuSliderRow")
+        layout = QHBoxLayout(row_widget)
+        layout.setContentsMargins(12, 4, 12, 4)
+        layout.setSpacing(8)
+
+        title_label = QLabel(title, row_widget)
+        title_label.setObjectName("microMenuSliderTitle")
+        title_label.setMinimumWidth(85)
+        layout.addWidget(title_label)
+
+        slider = ClickableSlider(Qt.Orientation.Horizontal)
+        slider.setParent(row_widget)
+        slider.setObjectName("microMenuSlider")
+        slider.setRange(minimum, maximum)
+        slider.setSingleStep(step)
+        slider.setPageStep(step * 2)
+        slider.setValue(value)
+        slider.setFixedWidth(90)
+        layout.addWidget(slider)
+
+        val_label = QLabel(formatter(value), row_widget)
+        val_label.setObjectName("microMenuSliderValue")
+        val_label.setFixedWidth(40)
+        val_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        layout.addWidget(val_label)
+
+        def _handle_change(val: int):
+            val_label.setText(formatter(val))
+            on_changed(val)
+
+        slider.valueChanged.connect(_handle_change)
+
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(row_widget)
+        menu.addAction(action)
+        return action, slider
+
+    def build_context_menu(self) -> QMenu:
+        menu = QMenu(self)
+
+        play_label = tr("player.pause") if self._is_playing else tr("player.play")
+        play_action = QAction(
+            get_icon("pause" if self._is_playing else "play"), play_label, menu
+        )
+        play_action.triggered.connect(self.play_clicked.emit)
+        menu.addAction(play_action)
+
+        rw_action = QAction(get_icon("rewind_10"), tr("player.rewind_10"), menu)
+        rw_action.triggered.connect(lambda: self.rewind_clicked.emit(-10))
+        menu.addAction(rw_action)
+
+        ff_action = QAction(get_icon("forward_10"), tr("player.forward_10"), menu)
+        ff_action.triggered.connect(lambda: self.rewind_clicked.emit(10))
+        menu.addAction(ff_action)
+
+        menu.addSeparator()
+
+        _, self._menu_speed_slider = self._create_menu_slider_action(
+            menu=menu,
+            title=tr("player.speed"),
+            minimum=5,
+            maximum=30,
+            value=self._speed_pos,
+            step=1,
+            formatter=lambda v: trf("formats.speed", value=v / 10.0),
+            on_changed=self._on_speed_action,
+        )
+
+        opacity_pct = max(30, min(100, int(round(self._opacity * 100))))
+        _, self._menu_opacity_slider = self._create_menu_slider_action(
+            menu=menu,
+            title=tr("micro.opacity"),
+            minimum=30,
+            maximum=100,
+            value=opacity_pct,
+            step=5,
+            formatter=lambda v: trf("formats.percent", value=v),
+            on_changed=lambda v: self._on_opacity_action(v / 100.0),
+        )
+
+        menu.addSeparator()
+
+        top_action = QAction(tr("menu.always_on_top"), menu)
+        top_action.setCheckable(True)
+        top_action.setChecked(self._always_on_top)
+        top_action.triggered.connect(self._on_always_on_top_action)
+        menu.addAction(top_action)
+
+        menu.addSeparator()
+
+        restore_action = QAction(get_icon("expand"), tr("micro.restore"), menu)
+        restore_action.triggered.connect(self.restore_requested.emit)
+        menu.addAction(restore_action)
+
+        return menu
+
+    def contextMenuEvent(self, event):
+        self.build_context_menu().exec(event.globalPos())
+
+    def _on_speed_action(self, value: int):
+        self.set_speed(value)
+        self.speed_changed.emit(self._speed_pos)
+
+    def _on_always_on_top_action(self, checked: bool):
+        self.set_always_on_top(checked)
+        self.always_on_top_toggled.emit(checked)
+
+    def _on_opacity_action(self, level: float):
+        self.set_opacity_level(level)
+        self.opacity_changed.emit(level)

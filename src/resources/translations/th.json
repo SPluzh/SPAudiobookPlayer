@@ -31,7 +31,8 @@
         "show_statusbar": "แสดงแถบสถานะ",
         "show_detailed_info": "แสดงข้อมูลโดยละเอียด (มุมมองรายการ)",
         "show_status_triangle": "แสดงสามเหลี่ยมสถานะ",
-        "remember_filter_folders": "จำโฟลเดอร์สำหรับแต่ละตัวกรอง"
+        "remember_filter_folders": "จำโฟลเดอร์สำหรับแต่ละตัวกรอง",
+        "micro_interface": "ไมโครเพลเยอร์"
     },
     "bookmarks": {
         "edit_title": "แก้ไขที่คั่นหน้า",
@@ -698,5 +699,11 @@
             "space": "สเปซบาร์",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "ความทึบแสง",
+        "restore": "กู้คืนหน้าต่างหลัก",
+        "quit": "ออก",
+        "drag_tooltip": "ลากเพื่อย้าย • ดับเบิลคลิกเพื่อกู้คืน"
     }
 }

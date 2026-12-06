@@ -31,7 +31,8 @@
         "show_statusbar": "상태 표시줄 표시",
         "show_detailed_info": "상세 정보 표시 (목록 보기)",
         "show_status_triangle": "상태 삼각형 표시",
-        "remember_filter_folders": "필터별 폴더 기억"
+        "remember_filter_folders": "필터별 폴더 기억",
+        "micro_interface": "마이크로 플레이어"
     },
     "library": {
         "search_placeholder": "제목, 저자, 낭독자로 검색...",
@@ -698,5 +699,11 @@
             "space": "스페이스",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "불투명도",
+        "restore": "메인 창 복원",
+        "quit": "종료",
+        "drag_tooltip": "드래그하여 이동 • 더블 클릭하여 복원"
     }
 }

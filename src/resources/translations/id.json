@@ -31,7 +31,8 @@
         "show_statusbar": "Tampilkan Bilah Status",
         "show_detailed_info": "Tampilkan Info Detail (Tampilan Daftar)",
         "show_status_triangle": "Tampilkan Segitiga Status",
-        "remember_filter_folders": "Ingat folder untuk setiap filter"
+        "remember_filter_folders": "Ingat folder untuk setiap filter",
+        "micro_interface": "Pemutar Mikro"
     },
     "bookmarks": {
         "edit_title": "Edit Penanda",
@@ -698,5 +699,11 @@
             "space": "Spasi",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "Opasitas",
+        "restore": "Pulihkan Jendela Utama",
+        "quit": "Keluar",
+        "drag_tooltip": "Seret untuk memindahkan • Klik dua kali untuk memulihkan"
     }
 }

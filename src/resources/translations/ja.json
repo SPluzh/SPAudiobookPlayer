@@ -31,7 +31,8 @@
         "show_statusbar": "ステータスバーを表示",
         "show_detailed_info": "詳細情報を表示 (リスト表示)",
         "show_status_triangle": "ステータス三角形を表示",
-        "remember_filter_folders": "フィルターごとにフォルダーを記憶する"
+        "remember_filter_folders": "フィルターごとにフォルダーを記憶する",
+        "micro_interface": "マイクロプレーヤー"
     },
     "library": {
         "search_placeholder": "タイトル、著者、ナレーターで検索...",
@@ -698,5 +699,11 @@
             "space": "スペース",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "不透明度",
+        "restore": "メインウィンドウに戻す",
+        "quit": "終了",
+        "drag_tooltip": "ドラッグで移動 • ダブルクリックで元に戻す"
     }
 }

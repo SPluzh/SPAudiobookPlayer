@@ -31,7 +31,8 @@
         "show_statusbar": "Durum Çubuğunu Göster",
         "show_detailed_info": "Detaylı Bilgiyi Göster (Liste Görünümü)",
         "show_status_triangle": "Durum Üçgenini Göster",
-        "remember_filter_folders": "Her filtre için klasörleri hatırla"
+        "remember_filter_folders": "Her filtre için klasörleri hatırla",
+        "micro_interface": "Mikro Oynatıcı"
     },
     "library": {
         "search_placeholder": "Başlık, yazar, anlatıcıya göre ara...",
@@ -698,5 +699,11 @@
             "space": "Boşluk",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "Opaklık",
+        "restore": "Ana Pencereyi Geri Yükle",
+        "quit": "Çıkış",
+        "drag_tooltip": "Taşımak için sürükleyin • Geri yüklemek için çift tıklayın"
     }
 }

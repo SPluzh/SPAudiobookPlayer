@@ -31,7 +31,8 @@
         "show_statusbar": "Hiển thị thanh trạng thái",
         "show_detailed_info": "Hiển thị thông tin chi tiết (chế độ danh sách)",
         "show_status_triangle": "Hiển thị tam giác trạng thái",
-        "remember_filter_folders": "Ghi nhớ thư mục cho mỗi bộ lọc"
+        "remember_filter_folders": "Ghi nhớ thư mục cho mỗi bộ lọc",
+        "micro_interface": "Trình phát siêu nhỏ"
     },
     "bookmarks": {
         "edit_title": "Chỉnh sửa dấu trang",
@@ -698,5 +699,11 @@
             "space": "Dấu cách",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "Độ mờ",
+        "restore": "Khôi phục cửa sổ chính",
+        "quit": "Thoát",
+        "drag_tooltip": "Kéo để di chuyển • Nhấp đúp để khôi phục"
     }
 }

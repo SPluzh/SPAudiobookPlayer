@@ -31,7 +31,8 @@
         "show_statusbar": "إظهار شريط الحالة",
         "show_detailed_info": "عرض معلومات مفصلة (عرض القائمة)",
         "show_status_triangle": "إظهار مثلث الحالة",
-        "remember_filter_folders": "تذكر المجلدات لكل تصفية"
+        "remember_filter_folders": "تذكر المجلدات لكل تصفية",
+        "micro_interface": "المشغّل المصغّر"
     },
     "library": {
         "search_placeholder": "بحث بالعنوان، المؤلف، الراوي...",
@@ -698,5 +699,11 @@
             "space": "مسافة",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "الشفافية",
+        "restore": "استعادة النافذة الرئيسية",
+        "quit": "خروج",
+        "drag_tooltip": "اسحب للتحريك • انقر مرتين للاستعادة"
     }
 }

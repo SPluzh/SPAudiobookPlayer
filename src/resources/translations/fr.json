@@ -31,7 +31,8 @@
         "show_statusbar": "Afficher la barre d'état",
         "show_detailed_info": "Afficher les informations détaillées (vue liste)",
         "show_status_triangle": "Afficher le triangle de statut",
-        "remember_filter_folders": "Retenir les dossiers pour chaque filtre"
+        "remember_filter_folders": "Retenir les dossiers pour chaque filtre",
+        "micro_interface": "Micro-lecteur"
     },
     "library": {
         "search_placeholder": "Rechercher par titre, auteur, narrateur...",
@@ -698,5 +699,11 @@
             "space": "Espace",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "Opacité",
+        "restore": "Restaurer la fenêtre principale",
+        "quit": "Quitter",
+        "drag_tooltip": "Glisser pour déplacer • Double-clic pour restaurer"
     }
 }

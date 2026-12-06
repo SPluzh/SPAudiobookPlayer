@@ -31,7 +31,8 @@
         "show_statusbar": "Statusleiste anzeigen",
         "show_detailed_info": "Detaillierte Informationen anzeigen (Listenansicht)",
         "show_status_triangle": "Status-Dreieck anzeigen",
-        "remember_filter_folders": "Ordneransicht für jeden Filter merken"
+        "remember_filter_folders": "Ordneransicht für jeden Filter merken",
+        "micro_interface": "Mikro-Player"
     },
     "library": {
         "search_placeholder": "Suche nach Titel, Autor, Sprecher...",
@@ -698,5 +699,11 @@
             "space": "Leertaste",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "Deckkraft",
+        "restore": "Hauptfenster wiederherstellen",
+        "quit": "Beenden",
+        "drag_tooltip": "Zum Verschieben ziehen • Doppelklick zum Wiederherstellen"
     }
 }

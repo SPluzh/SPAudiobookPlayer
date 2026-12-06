@@ -31,7 +31,8 @@
         "show_statusbar": "Mostrar barra de status",
         "show_detailed_info": "Mostrar informações detalhadas (visualização em lista)",
         "show_status_triangle": "Mostrar triângulo de status",
-        "remember_filter_folders": "Lembrar pastas para cada filtro"
+        "remember_filter_folders": "Lembrar pastas para cada filtro",
+        "micro_interface": "Minirreprodutor"
     },
     "library": {
         "search_placeholder": "Pesquisar por título, autor, narrador...",
@@ -698,5 +699,11 @@
             "space": "Espaço",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "Opacidade",
+        "restore": "Restaurar Janela Principal",
+        "quit": "Sair",
+        "drag_tooltip": "Arraste para mover • Clique duplo para restaurar"
     }
 }

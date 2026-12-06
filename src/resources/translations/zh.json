@@ -31,7 +31,8 @@
         "show_statusbar": "显示状态栏",
         "show_detailed_info": "显示详细信息（列表视图）",
         "show_status_triangle": "显示状态三角",
-        "remember_filter_folders": "记住每个过滤器的文件夹"
+        "remember_filter_folders": "记住每个过滤器的文件夹",
+        "micro_interface": "迷你播放器"
     },
     "library": {
         "search_placeholder": "按标题、作者、朗读者搜索...",
@@ -698,5 +699,11 @@
             "space": "空格键",
             "shift": "Shift"
         }
+    },
+    "micro": {
+        "opacity": "不透明度",
+        "restore": "恢复主窗口",
+        "quit": "退出",
+        "drag_tooltip": "拖动移动 • 双击恢复"
     }
 }

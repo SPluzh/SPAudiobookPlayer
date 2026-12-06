@@ -1831,3 +1831,70 @@ QLabel#updatePermissionWarning {
     border-radius: 4px;
     padding: 8px 10px;
 }
+
+/* ============================================================
+   MICRO PLAYER
+   ============================================================ */
+
+QFrame#microPlayerContainer {
+    background-color: @bg-main;
+    border: 1px solid @border;
+    border-radius: 4px;
+}
+
+QWidget#microDragHandle {
+    background-color: transparent;
+    border-right: 1px solid @bg-dark;
+}
+
+QWidget#microDragHandle:hover {
+    background-color: @bg-hover;
+    border-top-left-radius: 3px;
+    border-bottom-left-radius: 3px;
+}
+
+QPushButton#microRewindBtn,
+QPushButton#microPlayBtn,
+QPushButton#microRestoreBtn {
+    background-color: @bg-dark;
+    border: 1px solid @border;
+    padding: 2px;
+    min-height: 0px;
+    border-radius: 3px;
+}
+
+QPushButton#microRewindBtn:hover,
+QPushButton#microPlayBtn:hover,
+QPushButton#microRestoreBtn:hover {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+QPushButton#microRewindBtn:pressed,
+QPushButton#microPlayBtn:pressed,
+QPushButton#microRestoreBtn:pressed {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 @accent-dark, stop:1 @accent);
+}
+
+QProgressBar#microBookProgressBar {
+    background-color: @bg-dark;
+    border: none;
+    border-radius: 2px;
+    min-height: 4px;
+    max-height: 4px;
+}
+
+QProgressBar#microBookProgressBar::chunk {
+    background-color: @accent;
+    border-radius: 2px;
+}
+
+QWidget#microMenuSliderRow {
+    background-color: transparent;
+}
+
+QLabel#microMenuSliderTitle,
+QLabel#microMenuSliderValue {
+    color: @text;
+    font-size: 12px;
+}
