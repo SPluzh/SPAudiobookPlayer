@@ -1026,6 +1026,26 @@ QMenuBar::item:selected {
     border-radius: 3px;
 }
 
+QToolButton#miniCornerBtn,
+QToolButton#microCornerBtn {
+    background-color: transparent;
+    color: @text;
+    font-size: 12px;
+    border: none;
+    border-radius: 3px;
+    padding: 2px 8px;
+    margin: 1px 2px;
+}
+
+QToolButton#miniCornerBtn:hover,
+QToolButton#microCornerBtn:hover {
+    background-color: @bg-hover;
+}
+
+QToolButton#miniCornerBtn:checked {
+    background-color: @bg-hover;
+}
+
 /* Specific styling for Library Context Menu */
 QMenu#libraryContextMenu {
     background-color: @bg-main;

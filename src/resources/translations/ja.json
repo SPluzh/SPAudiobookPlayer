@@ -32,7 +32,8 @@
         "show_detailed_info": "詳細情報を表示 (リスト表示)",
         "show_status_triangle": "ステータス三角形を表示",
         "remember_filter_folders": "フィルターごとにフォルダーを記憶する",
-        "micro_interface": "マイクロプレーヤー"
+        "micro_interface": "マイクロプレーヤー",
+        "mini_player": "ミニプレーヤー"
     },
     "library": {
         "search_placeholder": "タイトル、著者、ナレーターで検索...",

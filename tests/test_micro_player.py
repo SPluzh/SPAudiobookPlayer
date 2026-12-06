@@ -521,3 +521,54 @@ class TestMicroTrayLifecycle:
 
         assert timed_out is False
         assert qapp.quitOnLastWindowClosed() is True
+
+    def test_menubar_corner_buttons_stay_visible_after_menu_rebuild(self, qapp):
+        """Corner buttons in menuBar must remain visible when setup_menu() is called again on language switch."""
+        from unittest.mock import MagicMock
+        import main as main_mod
+        from PyQt6.QtWidgets import QMainWindow
+
+        win = main_mod.AudiobookPlayerWindow.__new__(main_mod.AudiobookPlayerWindow)
+        QMainWindow.__init__(win)
+        win.minimal_interface = False
+        win.micro_interface = False
+        win.always_on_top = False
+        win.show_visualizer = True
+        win.show_nesting_lines = True
+        win.show_status_triangle = True
+        win.show_statusbar = True
+        win.remember_filter_folders = True
+        win.current_language = "en"
+        win._initial_reveal_done = True
+        win.library_widget = MagicMock()
+        win.taskbar_progress = MagicMock()
+        win.taskbar_progress.taskbar = None
+        win.drop_overlay = MagicMock()
+        win.drop_overlay.isVisible.return_value = False
+        for name in (
+            "show_settings", "rescan_directory", "show_statistics", "open_library_folder",
+            "change_language", "reveal_current_audiobook", "toggle_minimal_interface",
+            "toggle_micro_interface", "toggle_always_on_top", "toggle_visualizer",
+            "toggle_nesting_lines", "toggle_status_triangle", "toggle_statusbar",
+            "toggle_remember_filter_folders", "show_appearance_settings",
+            "check_for_updates_manual", "show_about",
+        ):
+            setattr(win, name, MagicMock())
+
+        win.setup_menu()
+        win.show()
+        qapp.processEvents()
+        assert win.mini_corner_btn.isVisible()
+        assert win.micro_corner_btn.isVisible()
+
+        # Simulate update_all_texts() rebuilding the menu bar while window is already visible
+        win.menuBar().clear()
+        win.setup_menu()
+        qapp.processEvents()
+        assert win.mini_corner_btn.isVisible()
+        assert win.micro_corner_btn.isVisible()
+        from PyQt6.QtWidgets import QToolButton
+        assert len(win.menuBar().findChildren(QToolButton, "miniCornerBtn")) == 1
+        assert len(win.menuBar().findChildren(QToolButton, "microCornerBtn")) == 1
+        win.hide()
+        win.deleteLater()

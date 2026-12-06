@@ -32,7 +32,8 @@
         "show_detailed_info": "Detaillierte Informationen anzeigen (Listenansicht)",
         "show_status_triangle": "Status-Dreieck anzeigen",
         "remember_filter_folders": "Ordneransicht für jeden Filter merken",
-        "micro_interface": "Mikro-Player"
+        "micro_interface": "Mikro-Player",
+        "mini_player": "Mini-Player"
     },
     "library": {
         "search_placeholder": "Suche nach Titel, Autor, Sprecher...",

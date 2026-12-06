@@ -32,7 +32,8 @@
         "show_detailed_info": "Tampilkan Info Detail (Tampilan Daftar)",
         "show_status_triangle": "Tampilkan Segitiga Status",
         "remember_filter_folders": "Ingat folder untuk setiap filter",
-        "micro_interface": "Pemutar Mikro"
+        "micro_interface": "Pemutar Mikro",
+        "mini_player": "Pemutar Mini"
     },
     "bookmarks": {
         "edit_title": "Edit Penanda",

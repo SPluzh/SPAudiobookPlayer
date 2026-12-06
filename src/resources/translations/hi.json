@@ -32,7 +32,8 @@
         "show_detailed_info": "विस्तृत जानकारी दिखाएं (सूची दृश्य)",
         "show_status_triangle": "स्थिति त्रिकोण दिखाएं",
         "remember_filter_folders": "प्रत्येक फ़िल्टर के लिए फ़ोल्डर याद रखें",
-        "micro_interface": "माइक्रो प्लेयर"
+        "micro_interface": "माइक्रो प्लेयर",
+        "mini_player": "मिनी प्लेयर"
     },
     "library": {
         "search_placeholder": "शीर्षक, लेखक, वाचक द्वारा खोजें...",

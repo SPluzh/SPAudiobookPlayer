@@ -32,7 +32,8 @@
         "show_detailed_info": "عرض معلومات مفصلة (عرض القائمة)",
         "show_status_triangle": "إظهار مثلث الحالة",
         "remember_filter_folders": "تذكر المجلدات لكل تصفية",
-        "micro_interface": "المشغّل المصغّر"
+        "micro_interface": "المشغّل المصغّر",
+        "mini_player": "مشغل مصغر"
     },
     "library": {
         "search_placeholder": "بحث بالعنوان، المؤلف، الراوي...",

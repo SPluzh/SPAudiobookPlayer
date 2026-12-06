@@ -32,7 +32,8 @@
         "show_detailed_info": "Afficher les informations détaillées (vue liste)",
         "show_status_triangle": "Afficher le triangle de statut",
         "remember_filter_folders": "Retenir les dossiers pour chaque filtre",
-        "micro_interface": "Micro-lecteur"
+        "micro_interface": "Micro-lecteur",
+        "mini_player": "Mini-lecteur"
     },
     "library": {
         "search_placeholder": "Rechercher par titre, auteur, narrateur...",

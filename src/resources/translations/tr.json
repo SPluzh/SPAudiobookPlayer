@@ -32,7 +32,8 @@
         "show_detailed_info": "Detaylı Bilgiyi Göster (Liste Görünümü)",
         "show_status_triangle": "Durum Üçgenini Göster",
         "remember_filter_folders": "Her filtre için klasörleri hatırla",
-        "micro_interface": "Mikro Oynatıcı"
+        "micro_interface": "Mikro Oynatıcı",
+        "mini_player": "Mini Oynatıcı"
     },
     "library": {
         "search_placeholder": "Başlık, yazar, anlatıcıya göre ara...",

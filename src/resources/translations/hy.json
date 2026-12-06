@@ -32,7 +32,8 @@
         "show_status_triangle": "Ցուցադրել կարգավիճակի եռանկյունը",
         "show_statusbar": "Ցուցադրել կարգավիճակի տողը",
         "remember_filter_folders": "Հիշել թղթապանակները յուրաքանչյուր ֆիլտրի համար",
-        "micro_interface": "Միկրո-նվագարկիչ"
+        "micro_interface": "Միկրո-նվագարկիչ",
+        "mini_player": "Մինի նվագարկիչ"
     },
     "bookmarks": {
         "edit_title": "Խմբագրել էջանիշը",

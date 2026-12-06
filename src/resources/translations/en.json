@@ -32,7 +32,8 @@
         "show_status_triangle": "Show Status Triangle",
         "show_statusbar": "Show Window Status Bar",
         "remember_filter_folders": "Remember folders for each filter",
-        "micro_interface": "Micro Player"
+        "micro_interface": "Micro Player",
+        "mini_player": "Mini Player"
     },
     "bookmarks": {
         "edit_title": "Edit Bookmark",

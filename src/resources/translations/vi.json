@@ -32,7 +32,8 @@
         "show_detailed_info": "Hiển thị thông tin chi tiết (chế độ danh sách)",
         "show_status_triangle": "Hiển thị tam giác trạng thái",
         "remember_filter_folders": "Ghi nhớ thư mục cho mỗi bộ lọc",
-        "micro_interface": "Trình phát siêu nhỏ"
+        "micro_interface": "Trình phát siêu nhỏ",
+        "mini_player": "Trình phát mini"
     },
     "bookmarks": {
         "edit_title": "Chỉnh sửa dấu trang",

@@ -32,7 +32,8 @@
         "show_detailed_info": "상세 정보 표시 (목록 보기)",
         "show_status_triangle": "상태 삼각형 표시",
         "remember_filter_folders": "필터별 폴더 기억",
-        "micro_interface": "마이크로 플레이어"
+        "micro_interface": "마이크로 플레이어",
+        "mini_player": "미니 플레이어"
     },
     "library": {
         "search_placeholder": "제목, 저자, 낭독자로 검색...",

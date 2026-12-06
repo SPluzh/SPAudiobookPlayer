@@ -32,7 +32,8 @@
         "show_status_triangle": "Показывать треугольник статуса",
         "show_statusbar": "Показывать строку статуса окна",
         "remember_filter_folders": "Запоминать отображение папок для каждого фильтра",
-        "micro_interface": "Микро-плеер"
+        "micro_interface": "Микро-плеер",
+        "mini_player": "Мини-плеер"
     },
     "bookmarks": {
         "edit_title": "Редактирование закладки",

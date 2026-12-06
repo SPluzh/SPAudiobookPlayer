@@ -37,6 +37,7 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QGraphicsBlurEffect,
     QToolTip,
+    QToolButton,
     QSystemTrayIcon,
 )
 from PyQt6.QtCore import (
@@ -745,6 +746,46 @@ class AudiobookPlayerWindow(QMainWindow):
         self.about_action.triggered.connect(self.show_about)
         help_menu.addAction(self.about_action)
 
+        # Quick Mini / Micro Player buttons in the top-right corner of the menu bar
+        if not getattr(self, "_menu_corner_widget", None):
+            corner_widget = QWidget(menubar)
+            corner_layout = QHBoxLayout(corner_widget)
+            corner_layout.setContentsMargins(0, 0, 0, 0)
+            corner_layout.setSpacing(2)
+
+            self.mini_corner_btn = QToolButton(corner_widget)
+            self.mini_corner_btn.setObjectName("miniCornerBtn")
+            self.mini_corner_btn.setIcon(get_icon("chevron-down"))
+            self.mini_corner_btn.setIconSize(QSize(14, 14))
+            self.mini_corner_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self.mini_corner_btn.setCheckable(True)
+            self.mini_corner_btn.setAutoRaise(True)
+            self.mini_corner_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.mini_corner_btn.clicked.connect(self.toggle_minimal_interface)
+            corner_layout.addWidget(self.mini_corner_btn)
+
+            self.micro_corner_btn = QToolButton(corner_widget)
+            self.micro_corner_btn.setObjectName("microCornerBtn")
+            self.micro_corner_btn.setIcon(get_icon("collapse"))
+            self.micro_corner_btn.setIconSize(QSize(14, 14))
+            self.micro_corner_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self.micro_corner_btn.setAutoRaise(True)
+            self.micro_corner_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.micro_corner_btn.clicked.connect(lambda: self.toggle_micro_interface(True))
+            corner_layout.addWidget(self.micro_corner_btn)
+
+            self._menu_corner_widget = corner_widget
+            menubar.setCornerWidget(corner_widget, Qt.Corner.TopRightCorner)
+            corner_widget.show()
+
+        self.mini_corner_btn.setText(tr("menu.mini_player"))
+        self.mini_corner_btn.setChecked(getattr(self, "minimal_interface", False))
+        self.mini_corner_btn.setToolTip(f"{tr('menu.minimal_interface')} (P)")
+        self.micro_corner_btn.setText(tr("menu.micro_interface"))
+        self.micro_corner_btn.setToolTip(f"{tr('menu.micro_interface')} (Shift+P)")
+        self._menu_corner_widget.adjustSize()
+        menubar.updateGeometry()
+
     def reload_icons(self):
         """Reload all SVG-based application icons to apply the new icon color"""
         self.setWindowIcon(get_icon("app_icon", self.icons_dir))
@@ -768,6 +809,10 @@ class AudiobookPlayerWindow(QMainWindow):
             self.appearance_action.setIcon(get_icon("palette"))
         if hasattr(self, "check_update_action"):
             self.check_update_action.setIcon(get_icon("update"))
+        if hasattr(self, "mini_corner_btn") and self.mini_corner_btn:
+            self.mini_corner_btn.setIcon(get_icon("chevron-down"))
+        if hasattr(self, "micro_corner_btn") and self.micro_corner_btn:
+            self.micro_corner_btn.setIcon(get_icon("collapse"))
         if hasattr(self, "about_action"):
             self.about_action.setIcon(get_icon("menu_about"))
 
@@ -863,6 +908,8 @@ class AudiobookPlayerWindow(QMainWindow):
         self.minimal_interface = enabled
         if hasattr(self, "minimal_interface_action"):
             self.minimal_interface_action.setChecked(enabled)
+        if hasattr(self, "mini_corner_btn") and self.mini_corner_btn:
+            self.mini_corner_btn.setChecked(enabled)
 
         if enabled:
             # Save current geometry and splitter state before minimizing
