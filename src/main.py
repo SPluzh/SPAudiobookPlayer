@@ -37,6 +37,7 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QGraphicsBlurEffect,
     QToolTip,
+    QSystemTrayIcon,
 )
 from PyQt6.QtCore import (
     Qt,
@@ -282,6 +283,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
         # Interface assembly and event mapping
         self.micro_player: Optional[MicroPlayerWidget] = None
+        self.micro_tray: Optional[QSystemTrayIcon] = None
         self.micro_interface = False
         self.setup_ui()
         self.setup_menu()
@@ -778,6 +780,9 @@ class AudiobookPlayerWindow(QMainWindow):
         if getattr(self, "micro_player", None):
             self.micro_player.setWindowIcon(self.windowIcon())
             self.micro_player.load_icons()
+        if getattr(self, "micro_tray", None):
+            self.micro_tray.setIcon(self.windowIcon())
+            self._rebuild_micro_tray_menu()
 
     def change_language(self, language: str):
         """Update the application's language preference and immediately refresh all UI components without requiring a restart"""
@@ -942,7 +947,9 @@ class AudiobookPlayerWindow(QMainWindow):
             micro.speed_changed.connect(self._on_micro_speed_changed)
             micro.restore_requested.connect(lambda: self.toggle_micro_interface(False))
             micro.always_on_top_toggled.connect(self._on_micro_always_on_top_toggled)
+            micro.minimize_to_tray_toggled.connect(self._on_micro_minimize_to_tray_toggled)
             micro.opacity_changed.connect(self._on_micro_opacity_changed)
+            micro.close_requested.connect(self.close)
             self.micro_player = micro
         return self.micro_player
 
@@ -969,9 +976,130 @@ class AudiobookPlayerWindow(QMainWindow):
         self.micro_always_on_top = bool(enabled)
         self.save_settings()
 
+    def _can_use_micro_tray(self) -> bool:
+        return bool(QSystemTrayIcon.isSystemTrayAvailable())
+
+    def _ensure_micro_tray(self) -> Optional[QSystemTrayIcon]:
+        if not self._can_use_micro_tray():
+            return None
+        if self.micro_tray is None:
+            tray = QSystemTrayIcon(self.windowIcon(), self)
+            tray.activated.connect(self._on_micro_tray_activated)
+            self.micro_tray = tray
+            self._rebuild_micro_tray_menu()
+            self._update_micro_tray_tooltip()
+        return self.micro_tray
+
+    def _show_and_raise_micro_player(self):
+        if getattr(self, "micro_player", None):
+            self.micro_player.show()
+            self.micro_player.raise_()
+            self.micro_player.activateWindow()
+
+    def _rebuild_micro_tray_menu(self):
+        if not getattr(self, "micro_tray", None):
+            return
+        menu = QMenu(self)
+        is_playing = bool(hasattr(self, "player") and self.player and self.player.is_playing())
+        play_label = tr("player.pause") if is_playing else tr("player.play")
+        play_action = QAction(get_icon("pause" if is_playing else "play"), play_label, menu)
+        play_action.triggered.connect(self.toggle_play)
+        menu.addAction(play_action)
+
+        rw_action = QAction(get_icon("rewind_10"), tr("player.rewind_10"), menu)
+        rw_action.triggered.connect(lambda: self.playback_controller.rewind(-10))
+        menu.addAction(rw_action)
+
+        ff_action = QAction(get_icon("forward_10"), tr("player.forward_10"), menu)
+        ff_action.triggered.connect(lambda: self.playback_controller.rewind(10))
+        menu.addAction(ff_action)
+
+        menu.addSeparator()
+
+        show_micro_action = QAction(tr("micro.show_micro"), menu)
+        show_micro_action.triggered.connect(self._show_and_raise_micro_player)
+        menu.addAction(show_micro_action)
+
+        restore_action = QAction(get_icon("expand"), tr("micro.restore"), menu)
+        restore_action.triggered.connect(lambda: self.toggle_micro_interface(False))
+        menu.addAction(restore_action)
+
+        menu.addSeparator()
+
+        quit_action = QAction(tr("micro.quit"), menu)
+        quit_action.triggered.connect(self.close)
+        menu.addAction(quit_action)
+
+        old_menu = getattr(self, "_micro_tray_menu", None)
+        self._micro_tray_menu = menu
+        self.micro_tray.setContextMenu(menu)
+        if old_menu is not None and old_menu is not menu:
+            old_menu.deleteLater()
+
+    def _update_micro_tray_tooltip(self):
+        if not getattr(self, "micro_tray", None):
+            return
+        if (
+            hasattr(self, "playback_controller")
+            and self.playback_controller.current_audiobook_path
+        ):
+            title = self.playback_controller.get_audiobook_title()
+            tooltip = trf("window.title_with_book", title=title)
+        else:
+            tooltip = tr("window.title")
+        self.micro_tray.setToolTip(tooltip)
+
+    def _sync_micro_tray_state(self):
+        use_tray = bool(
+            getattr(self, "micro_interface", False)
+            and getattr(self, "micro_minimize_to_tray", True)
+            and self._can_use_micro_tray()
+        )
+        app = QApplication.instance()
+        if app is not None:
+            app.setQuitOnLastWindowClosed(not use_tray)
+        if use_tray:
+            tray = self._ensure_micro_tray()
+            if tray is not None:
+                self._update_micro_tray_tooltip()
+                self._rebuild_micro_tray_menu()
+                tray.show()
+        else:
+            if getattr(self, "micro_tray", None) is not None:
+                self.micro_tray.hide()
+
+    def _on_micro_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self._show_and_raise_micro_player()
+        elif reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            self.toggle_micro_interface(False)
+        elif reason == QSystemTrayIcon.ActivationReason.MiddleClick:
+            self.toggle_play()
+
+    def _on_micro_minimize_to_tray_toggled(self, enabled: bool):
+        self.micro_minimize_to_tray = bool(enabled)
+        use_tray = bool(self.micro_minimize_to_tray and self._can_use_micro_tray())
+        app = QApplication.instance()
+        if app is not None:
+            app.setQuitOnLastWindowClosed(False)
+        try:
+            if getattr(self, "micro_player", None):
+                self.micro_player.set_minimize_to_tray(use_tray)
+            self._sync_micro_tray_state()
+        finally:
+            if app is not None and not (
+                getattr(self, "micro_interface", False) and use_tray
+            ):
+                app.setQuitOnLastWindowClosed(True)
+        self.save_settings()
+
     def _on_micro_opacity_changed(self, opacity: float):
         self.micro_opacity = float(opacity)
-        self.save_settings()
+        if not hasattr(self, "_micro_opacity_save_timer"):
+            self._micro_opacity_save_timer = QTimer(self)
+            self._micro_opacity_save_timer.setSingleShot(True)
+            self._micro_opacity_save_timer.timeout.connect(self.save_settings)
+        self._micro_opacity_save_timer.start(300)
 
     def _on_micro_speed_changed(self, value: int):
         if hasattr(self, "player_widget") and hasattr(self.player_widget, "set_speed"):
@@ -993,6 +1121,13 @@ class AudiobookPlayerWindow(QMainWindow):
 
         if enabled:
             micro = self._ensure_micro_player()
+            use_tray = bool(
+                getattr(self, "micro_minimize_to_tray", True)
+                and self._can_use_micro_tray()
+            )
+            app = QApplication.instance()
+            if app is not None:
+                app.setQuitOnLastWindowClosed(False)
 
             # Preserve current geometry for the active main window mode before hiding
             if getattr(self, "minimal_interface", False):
@@ -1010,6 +1145,7 @@ class AudiobookPlayerWindow(QMainWindow):
                 else None
             )
             micro.position_safely(saved_pos)
+            micro.set_minimize_to_tray(use_tray)
             micro.set_always_on_top(getattr(self, "micro_always_on_top", True))
             micro.set_opacity_level(getattr(self, "micro_opacity", 1.0))
             micro.set_speed(self.player.speed_pos)
@@ -1034,15 +1170,19 @@ class AudiobookPlayerWindow(QMainWindow):
             )
             micro.show()
             micro.activateWindow()
+            self._sync_micro_tray_state()
+            self._update_micro_tray_tooltip()
         else:
+            self.show()
+            self.activateWindow()
+            self.raise_()
+
             if getattr(self, "micro_player", None):
                 self.micro_x = self.micro_player.x()
                 self.micro_y = self.micro_player.y()
                 self.micro_player.hide()
 
-            self.show()
-            self.activateWindow()
-            self.raise_()
+            self._sync_micro_tray_state()
 
             if getattr(self, "minimal_interface", False) and getattr(
                 self, "minimal_geometry", None
@@ -1119,6 +1259,9 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player_widget.update_texts()
         if getattr(self, "micro_player", None):
             self.micro_player.update_texts()
+        if getattr(self, "micro_tray", None):
+            self._rebuild_micro_tray_menu()
+            self._update_micro_tray_tooltip()
 
         # Refresh library filters and search fields
         if hasattr(self, "library_widget"):
@@ -1509,6 +1652,9 @@ class AudiobookPlayerWindow(QMainWindow):
         self.micro_always_on_top = config.getboolean(
             "Display", "micro_always_on_top", fallback=True
         )
+        self.micro_minimize_to_tray = config.getboolean(
+            "Display", "micro_minimize_to_tray", fallback=True
+        )
         self.show_subtitles = config.getboolean(
             "Player", "show_subtitles", fallback=False
         )
@@ -1806,6 +1952,9 @@ class AudiobookPlayerWindow(QMainWindow):
         config["Display"]["micro_opacity"] = str(getattr(self, "micro_opacity", 1.0))
         config["Display"]["micro_always_on_top"] = str(
             getattr(self, "micro_always_on_top", True)
+        )
+        config["Display"]["micro_minimize_to_tray"] = str(
+            getattr(self, "micro_minimize_to_tray", True)
         )
 
         # Appearance Persistence
@@ -2467,6 +2616,8 @@ class AudiobookPlayerWindow(QMainWindow):
         if getattr(self, "micro_player", None):
             self.micro_player.set_stream_loading(False)
             self.micro_player.set_playing(self.player.is_playing())
+        if getattr(self, "micro_tray", None) and self.micro_tray.isVisible():
+            self._rebuild_micro_tray_menu()
 
         # Sync the listening tracker for statistics
         if hasattr(self, 'listening_tracker') and self.playback_controller.current_audiobook_id:
@@ -2501,6 +2652,8 @@ class AudiobookPlayerWindow(QMainWindow):
         self.setWindowTitle(trf("window.title_with_book", title=title))
         if getattr(self, "micro_player", None):
             self.micro_player.set_book_title(title)
+        if getattr(self, "micro_tray", None):
+            self._update_micro_tray_tooltip()
 
         # Populate the playlist widget with the book's file list
         self.player_widget.load_files(
@@ -2635,6 +2788,8 @@ class AudiobookPlayerWindow(QMainWindow):
         if getattr(self, "micro_player", None):
             self.micro_player.set_stream_loading(False)
             self.micro_player.set_playing(self.player.is_playing())
+        if getattr(self, "micro_tray", None) and self.micro_tray.isVisible():
+            self._rebuild_micro_tray_menu()
 
         # Synchronize taskbar thumbnail buttons
         if hasattr(self, "thumbnail_buttons"):
@@ -3484,6 +3639,15 @@ class AudiobookPlayerWindow(QMainWindow):
             else:
                 self.save_setting("Library", "remember_filter_folders", str(self.remember_filter_folders))
 
+            new_micro_tray = interface_settings.get(
+                "micro_minimize_to_tray",
+                getattr(self, "micro_minimize_to_tray", True),
+            )
+            if new_micro_tray != getattr(self, "micro_minimize_to_tray", True):
+                self._on_micro_minimize_to_tray_toggled(new_micro_tray)
+            else:
+                self.save_setting("Display", "micro_minimize_to_tray", str(getattr(self, "micro_minimize_to_tray", True)))
+
             if interface_settings["show_nesting_lines"] != self.show_nesting_lines:
                 self.toggle_nesting_lines(interface_settings["show_nesting_lines"])
             else:
@@ -3628,6 +3792,7 @@ class AudiobookPlayerWindow(QMainWindow):
             "show_status_triangle": self.show_status_triangle,
             "show_statusbar": self.show_statusbar,
             "remember_filter_folders": self.remember_filter_folders,
+            "micro_minimize_to_tray": getattr(self, "micro_minimize_to_tray", True),
             "info_order": self.info_order,
             "nesting_lines_single_color": self.nesting_lines_single_color,
             "nesting_lines_color": self.nesting_lines_color,
@@ -4004,6 +4169,8 @@ class AudiobookPlayerWindow(QMainWindow):
         # Stop UI timers immediately to avoid race conditions with freed resources
         if hasattr(self, "timer") and self.timer:
             self.timer.stop()
+        if hasattr(self, "_micro_opacity_save_timer") and self._micro_opacity_save_timer:
+            self._micro_opacity_save_timer.stop()
         if (
             hasattr(self, "player_widget")
             and hasattr(self.player_widget, "play_btn")
@@ -4015,7 +4182,14 @@ class AudiobookPlayerWindow(QMainWindow):
                 self.micro_x = self.micro_player.x()
                 self.micro_y = self.micro_player.y()
             self.micro_player.stop()
-            self.micro_player.close()
+            self.micro_player.force_close()
+        if getattr(self, "micro_tray", None):
+            self.micro_tray.hide()
+            self.micro_tray.deleteLater()
+            self.micro_tray = None
+        app = QApplication.instance()
+        if app is not None:
+            app.setQuitOnLastWindowClosed(True)
 
         # Clean up background threads in library (e.g., CoverLoader, scanner)
         if hasattr(self, "library_widget") and hasattr(self.library_widget, "cleanup"):

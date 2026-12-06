@@ -256,7 +256,8 @@
         "tab_scan": "扫描设置",
         "tab_tools": "工具",
         "tab_subtitles": "字幕设置",
-        "tab_appearance": "外观"
+        "tab_appearance": "外观",
+        "micro_minimize_to_tray": "将迷你播放器隐藏到系统托盘"
     },
     "dialog": {
         "restart_title": "更改语言",
@@ -704,6 +705,8 @@
         "opacity": "不透明度",
         "restore": "恢复主窗口",
         "quit": "退出",
-        "drag_tooltip": "拖动移动 • 双击恢复"
+        "drag_tooltip": "拖动移动 • 双击恢复",
+        "minimize_to_tray": "最小化到托盘",
+        "show_micro": "显示迷你播放器"
     }
 }

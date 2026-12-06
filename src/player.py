@@ -5,10 +5,10 @@ from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QSlider, 
     QLabel, QProgressBar, QListWidget, QListWidgetItem, QSizePolicy,
     QFrame, QGridLayout, QStyle, QStyleOptionSlider, QStyleOptionProgressBar,
-    QSplitter, QMenu, QWidgetAction
+    QSplitter, QMenu, QWidgetAction, QSystemTrayIcon
 )
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QRect, QRectF, QTimer, pyqtProperty
-from PyQt6.QtGui import QPainter, QPen, QColor, QBrush, QPaintEvent, QIcon, QAction, QActionGroup
+from PyQt6.QtGui import QPainter, QPen, QColor, QBrush, QPaintEvent, QIcon, QAction
 
 from bass_player import BassPlayer
 from database import DatabaseManager
@@ -2064,6 +2064,64 @@ class PlayerWidget(QWidget):
              self.subtitle_panel.update_texts()
 
 
+def _get_win32_monitor_work_rects(screen_name: str, fallback_x: int, fallback_y: int):
+    """Return (rcMonitor, rcWork) tuples via Win32 EnumDisplayMonitors matched by szDevice, with MonitorFromPoint fallback."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _MONITORINFOEXW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("rcMonitor", wintypes.RECT),
+            ("rcWork", wintypes.RECT),
+            ("dwFlags", wintypes.DWORD),
+            ("szDevice", wintypes.WCHAR * 32),
+        ]
+
+    user32 = ctypes.windll.user32
+    matched = []
+
+    if screen_name:
+        enum_proc_type = ctypes.WINFUNCTYPE(
+            wintypes.BOOL,
+            wintypes.HMONITOR,
+            wintypes.HDC,
+            ctypes.POINTER(wintypes.RECT),
+            wintypes.LPARAM,
+        )
+
+        def _callback(hmon, _hdc, _lprect, _lparam):
+            info = _MONITORINFOEXW()
+            info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
+            if user32.GetMonitorInfoW(hmon, ctypes.byref(info)) and info.szDevice == screen_name:
+                m, w = info.rcMonitor, info.rcWork
+                matched.append(
+                    (
+                        (m.left, m.top, m.right, m.bottom),
+                        (w.left, w.top, w.right, w.bottom),
+                    )
+                )
+                return False
+            return True
+
+        user32.EnumDisplayMonitors(None, None, enum_proc_type(_callback), 0)
+        if matched:
+            return matched[0]
+
+    pt = wintypes.POINT(fallback_x, fallback_y)
+    hmon = user32.MonitorFromPoint(pt, 2)  # MONITOR_DEFAULTTONEAREST
+    if hmon:
+        info = _MONITORINFOEXW()
+        info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
+        if user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            m, w = info.rcMonitor, info.rcWork
+            return (
+                (m.left, m.top, m.right, m.bottom),
+                (w.left, w.top, w.right, w.bottom),
+            )
+    return None
+
+
 def get_screen_available_geometry(screen) -> QRect:
     """Return accurate logical availableGeometry() for a screen (working around Qt6 Win32 DPI bug)."""
     if screen is None:
@@ -2074,34 +2132,22 @@ def get_screen_available_geometry(screen) -> QRect:
 
     if sys.platform == "win32":
         try:
-            import ctypes
-            from ctypes import wintypes
-
-            class _MONITORINFO(ctypes.Structure):
-                _fields_ = [
-                    ("cbSize", wintypes.DWORD),
-                    ("rcMonitor", wintypes.RECT),
-                    ("rcWork", wintypes.RECT),
-                    ("dwFlags", wintypes.DWORD),
-                ]
-
             dpr = screen.devicePixelRatio() or 1.0
             center = geo.center()
-            # Map Qt logical screen center to Win32 physical coords via MonitorFromPoint
-            pt = wintypes.POINT(int(round(center.x() * dpr)), int(round(center.y() * dpr)))
-            hmon = ctypes.windll.user32.MonitorFromPoint(pt, 2)  # MONITOR_DEFAULTTONEAREST
-            if hmon:
-                mi = _MONITORINFO()
-                mi.cbSize = ctypes.sizeof(_MONITORINFO)
-                if ctypes.windll.user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
-                    m, w = mi.rcMonitor, mi.rcWork
-                    x = geo.x() + round((w.left - m.left) / dpr)
-                    y = geo.y() + round((w.top - m.top) / dpr)
-                    width = round((w.right - w.left) / dpr)
-                    height = round((w.bottom - w.top) / dpr)
-                    fixed = QRect(x, y, width, height).intersected(geo)
-                    if fixed.isValid():
-                        return fixed
+            rects = _get_win32_monitor_work_rects(
+                screen.name() or "",
+                int(round(center.x() * dpr)),
+                int(round(center.y() * dpr)),
+            )
+            if rects is not None:
+                (m_left, m_top, _, _), (w_left, w_top, w_right, w_bottom) = rects
+                x = geo.x() + round((w_left - m_left) / dpr)
+                y = geo.y() + round((w_top - m_top) / dpr)
+                width = round((w_right - w_left) / dpr)
+                height = round((w_bottom - w_top) / dpr)
+                fixed = QRect(x, y, width, height).intersected(geo)
+                if fixed.isValid():
+                    return fixed
         except Exception:
             pass
 
@@ -2249,7 +2295,9 @@ class MicroPlayerWidget(QWidget):
     speed_changed = pyqtSignal(int)
     restore_requested = pyqtSignal()
     always_on_top_toggled = pyqtSignal(bool)
+    minimize_to_tray_toggled = pyqtSignal(bool)
     opacity_changed = pyqtSignal(float)
+    close_requested = pyqtSignal()
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -2265,11 +2313,13 @@ class MicroPlayerWidget(QWidget):
 
         self._is_playing = False
         self._always_on_top = True
+        self._minimize_to_tray = False
         self._opacity = 1.0
         self._speed_pos = 10
         self._book_title = ""
         self._dragging = False
         self._drag_offset = QPoint()
+        self._allow_close = False
 
         self._setup_ui()
         self.load_icons()
@@ -2294,7 +2344,7 @@ class MicroPlayerWidget(QWidget):
 
         right_col = QVBoxLayout()
         right_col.setContentsMargins(0, 0, 0, 0)
-        right_col.setSpacing(3)
+        right_col.setSpacing(4)
 
         controls_row = QHBoxLayout()
         controls_row.setContentsMargins(0, 0, 0, 0)
@@ -2364,8 +2414,15 @@ class MicroPlayerWidget(QWidget):
             tr("player.pause") if self._is_playing else tr("player.play")
         )
 
+    def _update_window_title(self):
+        if self._book_title:
+            self.setWindowTitle(trf("window.title_with_book", title=self._book_title))
+        else:
+            self.setWindowTitle(tr("window.title"))
+
     def set_book_title(self, title: str):
         self._book_title = title or ""
+        self._update_window_title()
 
     def update_book_progress(self, current_total: float, total_duration: float):
         if total_duration > 0:
@@ -2384,12 +2441,29 @@ class MicroPlayerWidget(QWidget):
         self.progress_bar.setToolTip(tooltip)
         self.container.setToolTip(tooltip)
 
-    def set_always_on_top(self, enabled: bool):
-        self._always_on_top = bool(enabled)
+    def _apply_window_flags(self):
         was_visible = self.isVisible()
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self._always_on_top)
+        pos = self.pos() if was_visible else None
+        base_type = (
+            Qt.WindowType.Tool if self._minimize_to_tray else Qt.WindowType.Window
+        )
+        flags = base_type | Qt.WindowType.FramelessWindowHint
+        if self._always_on_top:
+            flags |= Qt.WindowType.WindowStaysOnTopHint
+        self.setWindowFlags(flags)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         if was_visible:
             self.show()
+            if pos is not None:
+                self.move(pos)
+
+    def set_always_on_top(self, enabled: bool):
+        self._always_on_top = bool(enabled)
+        self._apply_window_flags()
+
+    def set_minimize_to_tray(self, enabled: bool):
+        self._minimize_to_tray = bool(enabled)
+        self._apply_window_flags()
 
     def set_opacity_level(self, opacity: float):
         clamped = max(0.3, min(1.0, float(opacity)))
@@ -2414,6 +2488,7 @@ class MicroPlayerWidget(QWidget):
         self.set_playing(self._is_playing)
 
     def update_texts(self):
+        self._update_window_title()
         self.drag_handle.update_texts()
         self.btn_rw10.setToolTip(tr("player.rewind_10"))
         self.btn_ff10.setToolTip(tr("player.forward_10"))
@@ -2421,6 +2496,19 @@ class MicroPlayerWidget(QWidget):
         self.play_btn.setToolTip(
             tr("player.pause") if self._is_playing else tr("player.play")
         )
+
+    def force_close(self):
+        """Close the widget bypassing external-close interception (used by main window)."""
+        self._allow_close = True
+        self.close()
+
+    def closeEvent(self, event):
+        if self._allow_close:
+            self._allow_close = False
+            super().closeEvent(event)
+            return
+        event.ignore()
+        self.close_requested.emit()
 
     def stop(self):
         if hasattr(self, "play_btn") and hasattr(self.play_btn, "stop"):
@@ -2607,6 +2695,14 @@ class MicroPlayerWidget(QWidget):
         top_action.triggered.connect(self._on_always_on_top_action)
         menu.addAction(top_action)
 
+        tray_action = QAction(tr("micro.minimize_to_tray"), menu)
+        tray_action.setCheckable(True)
+        tray_action.setChecked(self._minimize_to_tray)
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            tray_action.setEnabled(False)
+        tray_action.triggered.connect(self._on_minimize_to_tray_action)
+        menu.addAction(tray_action)
+
         menu.addSeparator()
 
         restore_action = QAction(get_icon("expand"), tr("micro.restore"), menu)
@@ -2625,6 +2721,10 @@ class MicroPlayerWidget(QWidget):
     def _on_always_on_top_action(self, checked: bool):
         self.set_always_on_top(checked)
         self.always_on_top_toggled.emit(checked)
+
+    def _on_minimize_to_tray_action(self, checked: bool):
+        self.set_minimize_to_tray(checked)
+        self.minimize_to_tray_toggled.emit(bool(checked))
 
     def _on_opacity_action(self, level: float):
         self.set_opacity_level(level)

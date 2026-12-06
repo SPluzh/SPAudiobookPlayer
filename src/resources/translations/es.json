@@ -256,7 +256,8 @@
         "tab_scan": "Configuración de escaneo",
         "tab_tools": "Herramientas",
         "tab_subtitles": "Configuración de subtítulos",
-        "tab_appearance": "Apariencia"
+        "tab_appearance": "Apariencia",
+        "micro_minimize_to_tray": "Ocultar minirreproductor en la bandeja del sistema"
     },
     "dialog": {
         "restart_title": "Cambio de idioma",
@@ -704,6 +705,8 @@
         "opacity": "Opacidad",
         "restore": "Restaurar ventana principal",
         "quit": "Salir",
-        "drag_tooltip": "Arrastra para mover • Doble clic para restaurar"
+        "drag_tooltip": "Arrastra para mover • Doble clic para restaurar",
+        "minimize_to_tray": "Minimizar a la bandeja",
+        "show_micro": "Mostrar minirreproductor"
     }
 }

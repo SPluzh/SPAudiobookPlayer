@@ -256,7 +256,8 @@
         "tab_scan": "Scan-Einstellungen",
         "tab_tools": "Werkzeuge",
         "tab_subtitles": "Untertitel-Einstellungen",
-        "tab_appearance": "Erscheinungsbild"
+        "tab_appearance": "Erscheinungsbild",
+        "micro_minimize_to_tray": "Mini-Player im Infobereich ausblenden"
     },
     "dialog": {
         "restart_title": "Sprachänderung",
@@ -704,6 +705,8 @@
         "opacity": "Deckkraft",
         "restore": "Hauptfenster wiederherstellen",
         "quit": "Beenden",
-        "drag_tooltip": "Zum Verschieben ziehen • Doppelklick zum Wiederherstellen"
+        "drag_tooltip": "Zum Verschieben ziehen • Doppelklick zum Wiederherstellen",
+        "minimize_to_tray": "In Infobereich minimieren",
+        "show_micro": "Mini-Player anzeigen"
     }
 }

@@ -274,7 +274,8 @@
         "tab_scan": "Cài đặt quét",
         "tab_tools": "Công cụ",
         "tab_subtitles": "Cài đặt phụ đề",
-        "tab_appearance": "Giao diện"
+        "tab_appearance": "Giao diện",
+        "micro_minimize_to_tray": "Ẩn trình phát nhỏ gọn vào khay hệ thống"
     },
     "dialog": {
         "restart_title": "Thay đổi ngôn ngữ",
@@ -704,6 +705,8 @@
         "opacity": "Độ mờ",
         "restore": "Khôi phục cửa sổ chính",
         "quit": "Thoát",
-        "drag_tooltip": "Kéo để di chuyển • Nhấp đúp để khôi phục"
+        "drag_tooltip": "Kéo để di chuyển • Nhấp đúp để khôi phục",
+        "minimize_to_tray": "Thu nhỏ vào khay hệ thống",
+        "show_micro": "Hiện trình phát nhỏ gọn"
     }
 }

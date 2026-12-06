@@ -256,7 +256,8 @@
         "tab_scan": "Configurações de verificação",
         "tab_tools": "Ferramentas",
         "tab_subtitles": "Configurações de legendas",
-        "tab_appearance": "Aparência"
+        "tab_appearance": "Aparência",
+        "micro_minimize_to_tray": "Ocultar minirreprodutor na bandeja do sistema"
     },
     "dialog": {
         "restart_title": "Alteração de Idioma",
@@ -704,6 +705,8 @@
         "opacity": "Opacidade",
         "restore": "Restaurar Janela Principal",
         "quit": "Sair",
-        "drag_tooltip": "Arraste para mover • Clique duplo para restaurar"
+        "drag_tooltip": "Arraste para mover • Clique duplo para restaurar",
+        "minimize_to_tray": "Minimizar para a bandeja",
+        "show_micro": "Mostrar minirreprodutor"
     }
 }

@@ -256,7 +256,8 @@
         "tab_scan": "スキャン設定",
         "tab_tools": "ツール",
         "tab_subtitles": "字幕設定",
-        "tab_appearance": "外観"
+        "tab_appearance": "外観",
+        "micro_minimize_to_tray": "マイクロプレーヤーをシステムトレイに隠す"
     },
     "dialog": {
         "restart_title": "言語の変更",
@@ -704,6 +705,8 @@
         "opacity": "不透明度",
         "restore": "メインウィンドウに戻す",
         "quit": "終了",
-        "drag_tooltip": "ドラッグで移動 • ダブルクリックで元に戻す"
+        "drag_tooltip": "ドラッグで移動 • ダブルクリックで元に戻す",
+        "minimize_to_tray": "トレイに最小化",
+        "show_micro": "マイクロプレーヤーを表示"
     }
 }

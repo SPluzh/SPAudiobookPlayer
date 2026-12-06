@@ -256,7 +256,8 @@
         "tab_scan": "Tarama Ayarları",
         "tab_tools": "Araçlar",
         "tab_subtitles": "Altyazı Ayarları",
-        "tab_appearance": "Görünüm"
+        "tab_appearance": "Görünüm",
+        "micro_minimize_to_tray": "Mikro Oynatıcıyı sistem tepsisine gizle"
     },
     "dialog": {
         "restart_title": "Dil Değişikliği",
@@ -704,6 +705,8 @@
         "opacity": "Opaklık",
         "restore": "Ana Pencereyi Geri Yükle",
         "quit": "Çıkış",
-        "drag_tooltip": "Taşımak için sürükleyin • Geri yüklemek için çift tıklayın"
+        "drag_tooltip": "Taşımak için sürükleyin • Geri yüklemek için çift tıklayın",
+        "minimize_to_tray": "Sistem tepsisine küçült",
+        "show_micro": "Mikro Oynatıcıyı Göster"
     }
 }

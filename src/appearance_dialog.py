@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QSlider, QLineEdit, QWidget, QGridLayout, QFrame, QCheckBox, QGroupBox, QScrollArea, QListWidget, QListWidgetItem, QAbstractItemView, QSpacerItem, QSizePolicy
+from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QSlider, QLineEdit, QWidget, QGridLayout, QFrame, QCheckBox, QGroupBox, QScrollArea, QListWidget, QListWidgetItem, QAbstractItemView, QSpacerItem, QSizePolicy, QSystemTrayIcon
 from PyQt6.QtCore import pyqtSignal, Qt, QPoint, QRegularExpression, QTimer
 from PyQt6.QtGui import QColor, QRegularExpressionValidator, QPainter, QImage, QMouseEvent, QPen
 from translations import tr
@@ -175,7 +175,7 @@ class AppearanceSettingsWidget(QWidget):
                  show_info_progress=True, show_info_file_count=True, show_info_duration=True, show_info_size=True,
                  show_info_technical=True, show_info_year_written=True, show_info_year_recorded=True, show_info_language=False,
                  show_visualizer=True, show_nesting_lines=True, show_status_triangle=True, show_statusbar=False,
-                 remember_filter_folders=True,
+                 remember_filter_folders=True, micro_minimize_to_tray=True,
                  info_order="progress,file_count,duration,size,technical,year_written,year_recorded,language",
                  default_info_order="progress,file_count,duration,size,technical,year_written,year_recorded,language",
                  nesting_lines_single_color=True, nesting_lines_color="", default_nesting_lines_color="#808080",
@@ -312,6 +312,9 @@ class AppearanceSettingsWidget(QWidget):
         
         self.original_remember_filter_folders = remember_filter_folders
         self.current_remember_filter_folders = remember_filter_folders
+
+        self.original_micro_minimize_to_tray = micro_minimize_to_tray
+        self.current_micro_minimize_to_tray = micro_minimize_to_tray
         
         # Resolve badge settings (shared for language and duration badges)
         if not current_grid_badge_text_color:
@@ -1075,6 +1078,12 @@ class AppearanceSettingsWidget(QWidget):
         interface_layout.addWidget(self.chk_visualizer)
 
         self.chk_visualizer.stateChanged.connect(self.on_interface_checkbox_changed)
+
+        self.chk_micro_minimize_to_tray = QCheckBox(tr("settings.micro_minimize_to_tray"))
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            self.chk_micro_minimize_to_tray.setEnabled(False)
+        interface_layout.addWidget(self.chk_micro_minimize_to_tray)
+        self.chk_micro_minimize_to_tray.stateChanged.connect(self.on_interface_checkbox_changed)
 
         # Horizontal separator below visualizer checkbox
         btn_sep = QFrame()
@@ -2078,6 +2087,7 @@ class AppearanceSettingsWidget(QWidget):
         self.current_show_status_triangle = True
         self.current_show_statusbar = False
         self.current_remember_filter_folders = True
+        self.current_micro_minimize_to_tray = True
         
         # Reset grid settings to default
         self.current_grid_show_language = self.default_grid_show_language
@@ -2207,6 +2217,7 @@ class AppearanceSettingsWidget(QWidget):
         self.current_show_status_triangle = self.original_show_status_triangle
         self.current_show_statusbar = self.original_show_statusbar
         self.current_remember_filter_folders = self.original_remember_filter_folders
+        self.current_micro_minimize_to_tray = self.original_micro_minimize_to_tray
         
         # Revert grid settings
         self.current_grid_show_language = self.original_grid_show_language
@@ -2468,6 +2479,7 @@ class AppearanceSettingsWidget(QWidget):
             self.chk_status_triangle.setChecked(self.current_show_status_triangle)
             self.chk_statusbar.setChecked(self.current_show_statusbar)
             self.chk_remember_filter_folders.setChecked(self.current_remember_filter_folders)
+            self.chk_micro_minimize_to_tray.setChecked(self.current_micro_minimize_to_tray)
             
             # Update enabled state of child widgets
             enabled = self.current_show_detailed_info
@@ -2514,6 +2526,7 @@ class AppearanceSettingsWidget(QWidget):
         self.current_show_status_triangle = self.chk_status_triangle.isChecked()
         self.current_show_statusbar = self.chk_statusbar.isChecked()
         self.current_remember_filter_folders = self.chk_remember_filter_folders.isChecked()
+        self.current_micro_minimize_to_tray = self.chk_micro_minimize_to_tray.isChecked()
         
         # Enable/disable status colors customization dynamically
         self.status_colors_widget.setEnabled(self.current_show_status_triangle)
@@ -2549,7 +2562,8 @@ class AppearanceSettingsWidget(QWidget):
             "nesting_lines_color": self.current_nesting_lines_color,
             "show_status_triangle": self.current_show_status_triangle,
             "show_statusbar": self.current_show_statusbar,
-            "remember_filter_folders": self.current_remember_filter_folders
+            "remember_filter_folders": self.current_remember_filter_folders,
+            "micro_minimize_to_tray": self.current_micro_minimize_to_tray
         }
 
     def get_grid_settings(self) -> dict:

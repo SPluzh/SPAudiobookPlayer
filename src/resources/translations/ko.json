@@ -256,7 +256,8 @@
         "tab_scan": "스캔 설정",
         "tab_tools": "도구",
         "tab_subtitles": "자막 설정",
-        "tab_appearance": "모양"
+        "tab_appearance": "모양",
+        "micro_minimize_to_tray": "마이크로 플레이어를 시스템 트레이에 숨기기"
     },
     "dialog": {
         "restart_title": "언어 변경",
@@ -704,6 +705,8 @@
         "opacity": "불투명도",
         "restore": "메인 창 복원",
         "quit": "종료",
-        "drag_tooltip": "드래그하여 이동 • 더블 클릭하여 복원"
+        "drag_tooltip": "드래그하여 이동 • 더블 클릭하여 복원",
+        "minimize_to_tray": "트레이로 최소화",
+        "show_micro": "마이크로 플레이어 표시"
     }
 }

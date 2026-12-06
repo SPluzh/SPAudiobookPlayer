@@ -274,7 +274,8 @@
         "tab_scan": "Pengaturan Pemindaian",
         "tab_tools": "Alat",
         "tab_subtitles": "Pengaturan Subtitel",
-        "tab_appearance": "Tampilan"
+        "tab_appearance": "Tampilan",
+        "micro_minimize_to_tray": "Sembunyikan Pemutar Mikro ke baki sistem"
     },
     "dialog": {
         "restart_title": "Perubahan Bahasa",
@@ -704,6 +705,8 @@
         "opacity": "Opasitas",
         "restore": "Pulihkan Jendela Utama",
         "quit": "Keluar",
-        "drag_tooltip": "Seret untuk memindahkan • Klik dua kali untuk memulihkan"
+        "drag_tooltip": "Seret untuk memindahkan • Klik dua kali untuk memulihkan",
+        "minimize_to_tray": "Kecilkan ke baki sistem",
+        "show_micro": "Tampilkan Pemutar Mikro"
     }
 }

@@ -274,7 +274,8 @@
         "tab_scan": "Scan Settings",
         "tab_tools": "Tools",
         "tab_subtitles": "Subtitle Settings",
-        "tab_appearance": "Appearance"
+        "tab_appearance": "Appearance",
+        "micro_minimize_to_tray": "Hide Micro Player to system tray"
     },
     "dialog": {
         "restart_title": "Language Change",
@@ -700,6 +701,8 @@
         "opacity": "Opacity",
         "restore": "Restore Main Window",
         "quit": "Quit",
-        "drag_tooltip": "Drag to move • Double-click to restore"
+        "drag_tooltip": "Drag to move • Double-click to restore",
+        "minimize_to_tray": "Minimize to tray",
+        "show_micro": "Show Micro Player"
     }
 }

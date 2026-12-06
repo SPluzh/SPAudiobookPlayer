@@ -256,7 +256,8 @@
         "tab_scan": "Paramètres d'analyse",
         "tab_tools": "Outils",
         "tab_subtitles": "Paramètres des sous-titres",
-        "tab_appearance": "Apparence"
+        "tab_appearance": "Apparence",
+        "micro_minimize_to_tray": "Masquer le mini-lecteur dans la zone de notification"
     },
     "dialog": {
         "restart_title": "Changement de langue",
@@ -704,6 +705,8 @@
         "opacity": "Opacité",
         "restore": "Restaurer la fenêtre principale",
         "quit": "Quitter",
-        "drag_tooltip": "Glisser pour déplacer • Double-clic pour restaurer"
+        "drag_tooltip": "Glisser pour déplacer • Double-clic pour restaurer",
+        "minimize_to_tray": "Réduire dans la zone de notification",
+        "show_micro": "Afficher le mini-lecteur"
     }
 }
