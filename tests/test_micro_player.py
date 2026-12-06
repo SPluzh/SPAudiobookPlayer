@@ -522,14 +522,15 @@ class TestMicroTrayLifecycle:
         assert timed_out is False
         assert qapp.quitOnLastWindowClosed() is True
 
-    def test_menubar_corner_buttons_stay_visible_after_menu_rebuild(self, qapp):
-        """Corner buttons in menuBar must remain visible when setup_menu() is called again on language switch."""
+    def test_menubar_corner_buttons_stay_visible_after_menu_rebuild(self, qapp, monkeypatch):
+        """Corner buttons in menuBar must remain visible and right-aligned on language switch."""
         from unittest.mock import MagicMock
         import main as main_mod
-        from PyQt6.QtWidgets import QMainWindow
+        from PyQt6.QtWidgets import QMainWindow, QToolButton
 
         win = main_mod.AudiobookPlayerWindow.__new__(main_mod.AudiobookPlayerWindow)
         QMainWindow.__init__(win)
+        win.resize(640, 400)
         win.minimal_interface = False
         win.micro_interface = False
         win.always_on_top = False
@@ -561,14 +562,43 @@ class TestMicroTrayLifecycle:
         assert win.mini_corner_btn.isVisible()
         assert win.micro_corner_btn.isVisible()
 
-        # Simulate update_all_texts() rebuilding the menu bar while window is already visible
-        win.menuBar().clear()
+        corner = win._menu_corner_widget
+        menubar = win.menuBar()
+        assert corner.x() + corner.width() == menubar.width()
+
+        # Simulate update_all_texts() rebuilding the menu bar with a much longer translation
+        orig_tr = main_mod.tr
+        monkeypatch.setattr(
+            main_mod,
+            "tr",
+            lambda key, *args, **kw: {
+                "menu.mini_player": "Very Long Mini Player Label",
+                "menu.micro_interface": "Very Long Micro Player Label",
+            }.get(key, orig_tr(key, *args, **kw)),
+        )
+        menubar.clear()
         win.setup_menu()
         qapp.processEvents()
         assert win.mini_corner_btn.isVisible()
         assert win.micro_corner_btn.isVisible()
-        from PyQt6.QtWidgets import QToolButton
-        assert len(win.menuBar().findChildren(QToolButton, "miniCornerBtn")) == 1
-        assert len(win.menuBar().findChildren(QToolButton, "microCornerBtn")) == 1
+        assert corner.x() + corner.width() == menubar.width()
+
+        # Simulate switching to a much shorter translation without resizing the window
+        monkeypatch.setattr(
+            main_mod,
+            "tr",
+            lambda key, *args, **kw: {
+                "menu.mini_player": "Mi",
+                "menu.micro_interface": "Mc",
+            }.get(key, orig_tr(key, *args, **kw)),
+        )
+        menubar.clear()
+        win.setup_menu()
+        qapp.processEvents()
+        assert win.mini_corner_btn.isVisible()
+        assert win.micro_corner_btn.isVisible()
+        assert corner.x() + corner.width() == menubar.width()
+        assert len(menubar.findChildren(QToolButton, "miniCornerBtn")) == 1
+        assert len(menubar.findChildren(QToolButton, "microCornerBtn")) == 1
         win.hide()
         win.deleteLater()

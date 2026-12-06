@@ -783,7 +783,10 @@ class AudiobookPlayerWindow(QMainWindow):
         self.mini_corner_btn.setToolTip(f"{tr('menu.minimal_interface')} (P)")
         self.micro_corner_btn.setText(tr("menu.micro_interface"))
         self.micro_corner_btn.setToolTip(f"{tr('menu.micro_interface')} (Shift+P)")
+        self._menu_corner_widget.layout().activate()
         self._menu_corner_widget.adjustSize()
+        menubar.setCornerWidget(self._menu_corner_widget, Qt.Corner.TopRightCorner)
+        self._menu_corner_widget.show()
         menubar.updateGeometry()
 
     def reload_icons(self):
