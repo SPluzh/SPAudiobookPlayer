@@ -424,3 +424,100 @@ class TestMicroTrayLifecycle:
         assert tray_ref.deleted is True
         assert win.micro_tray is None
         assert qapp.quitOnLastWindowClosed() is True
+
+    def test_close_from_tray_mode_quits_event_loop(self, qapp, monkeypatch):
+        """Regression test: closing from micro tray mode must exit qapp.exec() without hanging."""
+        from unittest.mock import MagicMock
+        import main as main_mod
+        from PyQt6.QtCore import QTimer
+        from PyQt6.QtWidgets import QMainWindow, QSystemTrayIcon
+
+        class FakeTray:
+            @staticmethod
+            def isSystemTrayAvailable():
+                return True
+
+            def __init__(self, icon, parent=None):
+                self.activated = MagicMock()
+                self.activated.connect = MagicMock()
+                self.visible = False
+
+            def show(self):
+                self.visible = True
+
+            def hide(self):
+                self.visible = False
+
+            def isVisible(self):
+                return self.visible
+
+            def setContextMenu(self, menu):
+                pass
+
+            def setToolTip(self, tip):
+                pass
+
+            def setIcon(self, icon):
+                pass
+
+            def deleteLater(self):
+                pass
+
+        monkeypatch.setattr(main_mod, "QSystemTrayIcon", FakeTray)
+        monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: True))
+
+        win = main_mod.AudiobookPlayerWindow.__new__(main_mod.AudiobookPlayerWindow)
+        QMainWindow.__init__(win)
+        win.micro_player = None
+        win.micro_tray = None
+        win.micro_interface = False
+        win.minimal_interface = False
+        win.micro_minimize_to_tray = True
+        win.micro_always_on_top = True
+        win.micro_opacity = 1.0
+        win.micro_x = None
+        win.micro_y = None
+        win.show_visualizer = False
+        win.auto_rewind = False
+        win.normal_geometry = None
+        win.minimal_geometry = None
+        win.db_file = ":memory:"
+        win.taskbar_progress = MagicMock()
+        win.taskbar_progress.taskbar = None
+        win.drop_overlay = MagicMock()
+        win.drop_overlay.isVisible.return_value = False
+        win.player = MagicMock()
+        win.player.is_playing.return_value = False
+        win.player.speed_pos = 10
+        win.playback_controller = MagicMock()
+        win.playback_controller.current_audiobook_path = None
+        win.playback_controller.current_audiobook_id = None
+        win.playback_controller.total_duration = 0.0
+        win.playback_controller._url_loading = False
+        win.save_settings = MagicMock()
+        win.save_last_session = MagicMock()
+        win.library_widget = MagicMock()
+        win.player_widget = MagicMock()
+
+        win.show()
+        win.toggle_micro_interface(True)
+        assert qapp.quitOnLastWindowClosed() is False
+
+        timed_out = False
+
+        def on_timeout():
+            nonlocal timed_out
+            timed_out = True
+            qapp.quit()
+
+        safety_timer = QTimer()
+        safety_timer.setSingleShot(True)
+        safety_timer.timeout.connect(on_timeout)
+        safety_timer.start(1500)
+
+        QTimer.singleShot(20, win.close)
+        qapp.exec()
+        safety_timer.stop()
+
+        assert timed_out is False
+        assert qapp.quitOnLastWindowClosed() is True

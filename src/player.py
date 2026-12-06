@@ -2309,7 +2309,7 @@ class MicroPlayerWidget(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setFixedSize(196, 50)
+        self.setFixedSize(196, 46)
 
         self._is_playing = False
         self._always_on_top = True
@@ -2335,7 +2335,7 @@ class MicroPlayerWidget(QWidget):
         root_layout.addWidget(self.container)
 
         main_layout = QHBoxLayout(self.container)
-        main_layout.setContentsMargins(2, 4, 5, 4)
+        main_layout.setContentsMargins(2, 4, 5, 2)
         main_layout.setSpacing(3)
 
         self.drag_handle = MicroDragHandle(self.container)
@@ -2344,7 +2344,7 @@ class MicroPlayerWidget(QWidget):
 
         right_col = QVBoxLayout()
         right_col.setContentsMargins(0, 0, 0, 0)
-        right_col.setSpacing(4)
+        right_col.setSpacing(2)
 
         controls_row = QHBoxLayout()
         controls_row.setContentsMargins(0, 0, 0, 0)
@@ -2442,14 +2442,16 @@ class MicroPlayerWidget(QWidget):
         self.container.setToolTip(tooltip)
 
     def _apply_window_flags(self):
-        was_visible = self.isVisible()
-        pos = self.pos() if was_visible else None
         base_type = (
             Qt.WindowType.Tool if self._minimize_to_tray else Qt.WindowType.Window
         )
         flags = base_type | Qt.WindowType.FramelessWindowHint
         if self._always_on_top:
             flags |= Qt.WindowType.WindowStaysOnTopHint
+        if flags == self.windowFlags():
+            return
+        was_visible = self.isVisible()
+        pos = self.pos() if was_visible else None
         self.setWindowFlags(flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         if was_visible:
@@ -2458,11 +2460,17 @@ class MicroPlayerWidget(QWidget):
                 self.move(pos)
 
     def set_always_on_top(self, enabled: bool):
-        self._always_on_top = bool(enabled)
+        enabled = bool(enabled)
+        if self._always_on_top == enabled:
+            return
+        self._always_on_top = enabled
         self._apply_window_flags()
 
     def set_minimize_to_tray(self, enabled: bool):
-        self._minimize_to_tray = bool(enabled)
+        enabled = bool(enabled)
+        if self._minimize_to_tray == enabled:
+            return
+        self._minimize_to_tray = enabled
         self._apply_window_flags()
 
     def set_opacity_level(self, opacity: float):

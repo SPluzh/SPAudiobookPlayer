@@ -1001,17 +1001,18 @@ class AudiobookPlayerWindow(QMainWindow):
             return
         menu = QMenu(self)
         is_playing = bool(hasattr(self, "player") and self.player and self.player.is_playing())
+        self._micro_tray_last_playing = is_playing
         play_label = tr("player.pause") if is_playing else tr("player.play")
         play_action = QAction(get_icon("pause" if is_playing else "play"), play_label, menu)
         play_action.triggered.connect(self.toggle_play)
         menu.addAction(play_action)
 
         rw_action = QAction(get_icon("rewind_10"), tr("player.rewind_10"), menu)
-        rw_action.triggered.connect(lambda: self.playback_controller.rewind(-10))
+        rw_action.triggered.connect(self.on_rewind_10_clicked)
         menu.addAction(rw_action)
 
         ff_action = QAction(get_icon("forward_10"), tr("player.forward_10"), menu)
-        ff_action.triggered.connect(lambda: self.playback_controller.rewind(10))
+        ff_action.triggered.connect(self.on_forward_10_clicked)
         menu.addAction(ff_action)
 
         menu.addSeparator()
@@ -2861,6 +2862,8 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player_widget.set_playing(False)
             if hasattr(self, "thumbnail_buttons"):
                 self.thumbnail_buttons.update_play_state(False)
+            if getattr(self, "micro_tray", None) and self.micro_tray.isVisible():
+                self._rebuild_micro_tray_menu()
 
             self.save_last_session()
             self.refresh_audiobook_in_tree()
@@ -2881,6 +2884,8 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player_widget.set_playing(False)
             if hasattr(self, "thumbnail_buttons"):
                 self.thumbnail_buttons.update_play_state(False)
+            if getattr(self, "micro_tray", None) and self.micro_tray.isVisible():
+                self._rebuild_micro_tray_menu()
             self._position_finished_book()
             self.statusBar().showMessage(tr("status.audiobook_complete"))
         self.save_last_session()
@@ -3126,12 +3131,19 @@ class AudiobookPlayerWindow(QMainWindow):
                 )
 
         # Synchronize play/pause button aesthetics
-        self.player_widget.set_playing(self.player.is_playing())
+        is_playing_now = self.player.is_playing()
+        self.player_widget.set_playing(is_playing_now)
         if getattr(self, "micro_player", None) and self.micro_player.isVisible():
             self.micro_player.update_book_progress(
                 total_pos, self.playback_controller.total_duration
             )
-            self.micro_player.set_playing(self.player.is_playing())
+            self.micro_player.set_playing(is_playing_now)
+        if (
+            getattr(self, "micro_tray", None)
+            and self.micro_tray.isVisible()
+            and getattr(self, "_micro_tray_last_playing", None) != is_playing_now
+        ):
+            self._rebuild_micro_tray_menu()
 
         # Update listening statistics tracker
         if hasattr(self, 'listening_tracker'):
@@ -4256,6 +4268,8 @@ class AudiobookPlayerWindow(QMainWindow):
 
         self.player.free()
         event.accept()
+        if app is not None:
+            app.quit()
 
 
 from PyQt6.QtCore import QAbstractNativeEventFilter
@@ -4283,6 +4297,8 @@ class TaskbarEventFilter(QAbstractNativeEventFilter):
                     # Handle single instance activation from subsequent launch attempts
                     show_msg_id = SingleInstanceManager.get_show_message_id()
                     if show_msg_id and msg.message == show_msg_id:
+                        if getattr(self.window, "micro_interface", False):
+                            self.window.toggle_micro_interface(False)
                         SingleInstanceManager.activate_window(self.window)
                         return True, 0
 
