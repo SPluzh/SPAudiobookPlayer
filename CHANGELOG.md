@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.45]
+- **UI / Micro Player**: Added a floating Micro Player mode with screen-edge snapping, context menu sliders for opacity and volume, and optional system tray integration (enabled by default in Appearance settings).
+- **UI / Player**: Added quick-switch buttons for Mini Player and Micro Player modes in the top-right corner of the menu bar.
+
 ## [1.8.44]
 - **Playlists / Covers**: Added automatic cover art loading and caching for `.m3u`/`.m3u8` playlists from `#EXTIMG` and `#EXTINF` (`tvg-logo`) tags, including WebP images and local relative paths, while preserving track titles and manual cover selections.
 
