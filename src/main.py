@@ -461,6 +461,7 @@ class AudiobookPlayerWindow(QMainWindow):
 
         # Playback Controls Component
         self.player_widget = PlayerWidget()
+        self.player_widget.set_volume(self.player.vol_pos)
         self.apply_player_buttons_settings(self.player_buttons_order, self.player_buttons_visible)
         self.player_widget.id3_btn.setChecked(self.show_id3)
         self.player_widget.on_id3_toggled(self.show_id3)
@@ -1775,6 +1776,8 @@ class AudiobookPlayerWindow(QMainWindow):
         self.opus_workers = config.getint("Audio", "opus_workers", fallback=0)
 
         # Apply settings
+        self.player.set_volume(config.getint("Audio", "volume", fallback=100))
+
         self.player.set_deesser_preset(self.deesser_preset)
         self.player.set_deesser(self.deesser_enabled)
 
