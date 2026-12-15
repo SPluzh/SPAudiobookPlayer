@@ -49,6 +49,7 @@ class SettingsDialog(QDialog):
         excluded_paths: Optional[List[str]] = None,
         appearance_kwargs: Optional[dict] = None,
         initial_tab: int = 0,
+        auto_close_scan: bool = True,
     ):
         """Initialize unified settings dialog with current configuration values"""
         super().__init__(parent)
@@ -75,6 +76,7 @@ class SettingsDialog(QDialog):
         self.subtitle_translation_provider = subtitle_translation_provider
         self.appearance_kwargs = appearance_kwargs or {}
         self.initial_tab = initial_tab
+        self._initial_auto_close_scan = auto_close_scan
         
         self.pathslist = None
         self.auto_update_checkbox = None
@@ -181,6 +183,12 @@ class SettingsDialog(QDialog):
         self.force_rescan_checkbox = QCheckBox(tr("settings.force_rescan"))
         self.force_rescan_checkbox.setObjectName("forceRescanCheckbox")
         scan_layout.addWidget(self.force_rescan_checkbox)
+
+        self.auto_close_scan_checkbox = QCheckBox()
+        self.auto_close_scan_checkbox.setObjectName("autoCloseScanCheckbox")
+        self.auto_close_scan_checkbox.setChecked(self._initial_auto_close_scan)
+        self.update_texts()
+        scan_layout.addWidget(self.auto_close_scan_checkbox)
 
         self.rescan_btn = QPushButton(tr("settings.scan_button"))
         self.rescan_btn.setObjectName("scanBtn")
@@ -546,6 +554,10 @@ class SettingsDialog(QDialog):
             self.cancel_button.setIcon(get_icon("cancel") or get_icon("close"))
         if hasattr(self, "save_button"):
             self.save_button.setIcon(get_icon("save"))
+
+    def update_texts(self) -> None:
+        """Refresh the scan window preference label."""
+        self.auto_close_scan_checkbox.setText(tr("settings.auto_close_scan"))
 
     def on_scan_requested(self):
         """Emit scan requested signal with the active paths"""

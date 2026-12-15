@@ -246,6 +246,7 @@
         "scan_group": "Pembaruan perpustakaan",
         "scan_button": "Pindai perpustakaan",
         "force_rescan": "Paksa pemindaian ulang (lewati cache dan hapus folder sampul)",
+        "auto_close_scan": "Tutup otomatis jendela pemindaian setelah pemindaian berhasil",
         "scan_info": "Pemindaian akan memperbarui daftar semua audiobook di direktori yang ditentukan",
         "save": "Simpan",
         "choose_directory": "Pilih direktori",
@@ -357,7 +358,10 @@
         "title": "Memindai...",
         "scanning": "Mencari buku audio...",
         "close": "Tutup",
-        "complete": "Pemindaian selesai! Buku audio yang diproses: {count}"
+        "show_log": "Tampilkan log",
+        "hide_log": "Sembunyikan log",
+        "failed": "Pemindaian tidak dapat diselesaikan.",
+        "complete": "Pemindaian selesai."
     },
     "scanner": {
         "init_title": "INISIALISASI PEMINDAI AUDIOBOOK",
@@ -389,7 +393,7 @@
         "saved_progress_count": "  Rekaman progres yang disimpan: {count}",
         "searching_books": "Mencari buku audio...",
         "found_folders": "  Ditemukan folder dengan file audio: {count}",
-        "processing_books": "MEMPROSES AUDIOBOOK",
+        "processing_books": "Memproses buku audio",
         "processing_item": "[{current}/{total}] {name}",
         "not_specified": "(tidak ditentukan)",
         "unknown_author": "(penulis tidak dikenal)",

@@ -1319,6 +1319,11 @@ class AudiobookPlayerWindow(QMainWindow):
         if hasattr(self, "library_widget"):
             self.library_widget.update_texts()
 
+        if getattr(self, "_scan_dialog", None):
+            self._scan_dialog.update_texts()
+        if getattr(self, "appearance_dialog", None):
+            self.appearance_dialog.update_texts()
+
         # Reload the library tree to apply new delegate formatting
         if hasattr(self, "library_widget"):
             self.library_widget.load_audiobooks()
@@ -1574,6 +1579,7 @@ class AudiobookPlayerWindow(QMainWindow):
         app_root = get_app_root()
         raw_paths = config.get("Paths", "paths", fallback="")
         raw_excluded = config.get("Paths", "excluded_paths", fallback="")
+        self.auto_close_scan = config.getboolean("Paths", "auto_close_scan", fallback=True)
         self.library_paths = [
             str(resolve_portable_path(p.strip(), app_root))
             for p in raw_paths.split(";") if p.strip()
@@ -1888,6 +1894,7 @@ class AudiobookPlayerWindow(QMainWindow):
             "default_path": "",
             "paths": "",
             "excluded_paths": "",
+            "auto_close_scan": "True",
             "ffprobe_path": "resources/bin/ffprobe.exe",
             "ffmpeg_path": "resources/bin/ffmpeg.exe",
             "covers_dir": "data/extracted_covers",
@@ -2085,6 +2092,7 @@ class AudiobookPlayerWindow(QMainWindow):
         portable_excluded = [to_portable_path(p, app_root) for p in getattr(self, "excluded_library_paths", []) if p]
         config["Paths"]["paths"] = ";".join(portable_paths)
         config["Paths"]["excluded_paths"] = ";".join(portable_excluded)
+        config["Paths"]["auto_close_scan"] = str(self.auto_close_scan)
         active_paths = self.get_active_library_paths()
         primary_path = active_paths[0] if active_paths else (self.library_paths[0] if getattr(self, "library_paths", None) else "")
         config["Paths"]["default_path"] = to_portable_path(primary_path, app_root) if primary_path else ""
@@ -3362,20 +3370,25 @@ class AudiobookPlayerWindow(QMainWindow):
             # Apply blur effect to central widget
             self.apply_blur()
 
-            dialog = ScanProgressDialog(self)
+            dialog = ScanProgressDialog(self, auto_close=self.auto_close_scan)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             self._scan_dialog = dialog
 
             # Refresh the library view and status bar metrics upon scan completion
-            def on_finished():
+            def on_scan_finished(succeeded: bool) -> None:
                 self.library_widget.refresh_library()
                 total_count = self.db_manager.get_audiobook_count()
-                self.statusBar().showMessage(
-                    trf("status.library_count", count=total_count)
-                )
-                self.remove_blur()
-                self._scan_dialog = None
+                message = trf("status.library_count", count=total_count)
+                if succeeded:
+                    message = f"{tr('scan_dialog.complete')} {message}"
+                self.statusBar().showMessage(message)
 
-            dialog.finished.connect(on_finished)
+            def on_dialog_closed() -> None:
+                self._scan_dialog = None
+                self.remove_blur()
+
+            dialog.scan_finished.connect(on_scan_finished)
+            dialog.finished.connect(on_dialog_closed)
             dialog.show()
             subfolder_path = target_path if target_path else None
             dialog.start_scan(active_paths, self.ffprobe_path, subfolder_path=subfolder_path, force_rescan=force_rescan)
@@ -3896,10 +3909,12 @@ class AudiobookPlayerWindow(QMainWindow):
             excluded_paths=getattr(self, "excluded_library_paths", None),
             appearance_kwargs=appearance_kwargs,
             initial_tab=initial_tab,
+            auto_close_scan=self.auto_close_scan,
         )
         self.appearance_dialog = dialog
 
         def on_paths_saved(all_paths, excluded_paths):
+            self.auto_close_scan = dialog.auto_close_scan_checkbox.isChecked()
             self.library_paths = all_paths
             self.excluded_library_paths = excluded_paths
             active = self.get_active_library_paths()
@@ -3916,6 +3931,7 @@ class AudiobookPlayerWindow(QMainWindow):
             self.statusBar().showMessage(tr("status.path_saved"))
 
         def on_scan_paths_requested(all_paths, excluded_paths, force_rescan):
+            self.auto_close_scan = dialog.auto_close_scan_checkbox.isChecked()
             self.library_paths = all_paths
             self.excluded_library_paths = excluded_paths
             active = self.get_active_library_paths()

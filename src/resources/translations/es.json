@@ -228,6 +228,7 @@
         "scan_group": "Actualizar biblioteca",
         "scan_button": "Escanear biblioteca",
         "force_rescan": "Forzar escaneo (omitir caché y limpiar carpeta de portadas)",
+        "auto_close_scan": "Cerrar automáticamente la ventana al completar el escaneo",
         "scan_info": "El escaneo actualizará la lista de todos los audiolibros en el directorio especificado",
         "save": "Guardar",
         "choose_directory": "Elegir directorio",
@@ -339,7 +340,10 @@
         "title": "Escaneando...",
         "scanning": "Buscando audiolibros...",
         "close": "Cerrar",
-        "complete": "¡Escaneo completo! Audiolibros procesados: {count}"
+        "show_log": "Mostrar registro",
+        "hide_log": "Ocultar registro",
+        "failed": "No se pudo completar el escaneo.",
+        "complete": "Escaneo completado."
     },
     "scanner": {
         "init_title": "INICIALIZACIÓN DEL ESCÁNER DE AUDIOLIBROS",
@@ -371,7 +375,7 @@
         "saved_progress_count": "  Registros de progreso guardados: {count}",
         "searching_books": "Buscando audiolibros...",
         "found_folders": "  Carpetas con archivos de audio encontradas: {count}",
-        "processing_books": "PROCESANDO AUDIOLIBROS",
+        "processing_books": "Procesando audiolibros",
         "processing_item": "[{current}/{total}] {name}",
         "not_specified": "(no especificado)",
         "unknown_author": "(autor desconocido)",

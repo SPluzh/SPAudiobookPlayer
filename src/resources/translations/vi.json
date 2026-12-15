@@ -246,6 +246,7 @@
         "scan_group": "Cập nhật thư viện",
         "scan_button": "Quét thư viện",
         "force_rescan": "Buộc quét lại (bỏ qua bộ đệm và xóa thư mục ảnh bìa)",
+        "auto_close_scan": "Tự động đóng cửa sổ sau khi quét thành công",
         "scan_info": "Việc quét sẽ cập nhật danh sách tất cả các sách nói trong thư mục đã chỉ định",
         "save": "Lưu",
         "choose_directory": "Chọn thư mục",
@@ -357,7 +358,10 @@
         "title": "Đang quét...",
         "scanning": "Đang tìm kiếm sách nói...",
         "close": "Đóng",
-        "complete": "Quét hoàn tất! Đã xử lý: {count} sách nói"
+        "show_log": "Hiện nhật ký",
+        "hide_log": "Ẩn nhật ký",
+        "failed": "Không thể hoàn tất quá trình quét.",
+        "complete": "Đã quét xong."
     },
     "scanner": {
         "init_title": "KHỞI TẠO BỘ QUÉT SÁCH NÓI",
@@ -389,7 +393,7 @@
         "saved_progress_count": "  Số bản ghi tiến trình đã lưu: {count}",
         "searching_books": "Đang tìm kiếm sách nói...",
         "found_folders": "  Tìm thấy các thư mục có tệp âm thanh: {count}",
-        "processing_books": "ĐANG XỬ LÝ SÁCH NÓI",
+        "processing_books": "Đang xử lý sách nói",
         "processing_item": "[{current}/{total}] {name}",
         "not_specified": "(không xác định)",
         "unknown_author": "(không rõ tác giả)",

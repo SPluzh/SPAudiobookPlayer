@@ -246,6 +246,7 @@
         "scan_group": "Library update",
         "scan_button": "Scan library",
         "force_rescan": "Force rescan (bypass cache and clear cover art folder)",
+        "auto_close_scan": "Automatically close the scan window after a successful scan",
         "scan_info": "Scanning will update the list of all audiobooks in the specified directory",
         "save": "Save",
         "choose_directory": "Choose directory",
@@ -357,7 +358,10 @@
         "title": "Scanning...",
         "scanning": "Searching for audiobooks...",
         "close": "Close",
-        "complete": "Scanning complete! Processed audiobooks: {count}"
+        "show_log": "Show log",
+        "hide_log": "Hide log",
+        "failed": "Scanning could not be completed.",
+        "complete": "Scanning complete."
     },
     "scanner": {
         "init_title": "AUDIOBOOK SCANNER INITIALIZATION",
@@ -391,7 +395,7 @@
         "saved_progress_count": "  Saved progress records: {count}",
         "searching_books": "Searching for audiobooks...",
         "found_folders": "  Found folders with audio files: {count}",
-        "processing_books": "PROCESSING AUDIOBOOKS",
+        "processing_books": "Processing audiobooks",
         "processing_item": "[{current}/{total}] {name}",
         "not_specified": "(not specified)",
         "unknown_author": "(unknown author)",

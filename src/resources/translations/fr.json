@@ -228,6 +228,7 @@
         "scan_group": "Mise à jour de la bibliothèque",
         "scan_button": "Scanner la bibliothèque",
         "force_rescan": "Forcer l'analyse (ignorer le cache et vider le dossier des couvertures)",
+        "auto_close_scan": "Fermer automatiquement la fenêtre après une analyse réussie",
         "scan_info": "Le scan mettra à jour la liste de tous les livres audio dans le répertoire spécifié",
         "save": "Enregistrer",
         "choose_directory": "Choisir le répertoire",
@@ -339,7 +340,10 @@
         "title": "Scan en cours...",
         "scanning": "Recherche de livres audio...",
         "close": "Fermer",
-        "complete": "Scan terminé ! Livres traités : {count}"
+        "show_log": "Afficher le journal",
+        "hide_log": "Masquer le journal",
+        "failed": "L’analyse n’a pas pu être terminée.",
+        "complete": "Analyse terminée."
     },
     "scanner": {
         "init_title": "INITIALISATION DU SCANNER",
@@ -371,7 +375,7 @@
         "saved_progress_count": "  Enregistrements de progression sauvegardés : {count}",
         "searching_books": "Recherche de livres audio...",
         "found_folders": "  Dossiers avec fichiers audio trouvés : {count}",
-        "processing_books": "TRAITEMENT DES LIVRES AUDIO",
+        "processing_books": "Traitement des livres audio",
         "processing_item": "[{current}/{total}] {name}",
         "not_specified": "(non spécifié)",
         "unknown_author": "(auteur inconnu)",

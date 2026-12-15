@@ -26,6 +26,10 @@ if hasattr(sys.stdout, 'reconfigure'):
         pass
 
 
+class ScanDirectoryUnavailable(FileNotFoundError):
+    """A requested library directory is unavailable."""
+
+
 class AudiobookScanner:
     """Library scanner for processing audiobook directories and metadata"""
     
@@ -2745,8 +2749,11 @@ class AudiobookScanner:
             self._log_error(f"Database error marking missing roots unavailable: {e}")
         return updated
 
-    def scan_directory(self, root_path, subfolder_path=None, verbose=False, force_rescan=False, clear_covers_cache=True):
-        """Perform recursive directory scanning for audiobooks"""
+    def scan_directory(
+        self, root_path, subfolder_path=None, verbose=False, force_rescan=False,
+        clear_covers_cache=True, *, require_directory: bool = False,
+    ) -> int:
+        """Scan recursively for audiobooks, optionally requiring the target directory."""
         start_time = time.time()
         self._log_header(self.tr("scanner.scan_start"))
         
@@ -2755,7 +2762,7 @@ class AudiobookScanner:
         root_str = to_portable_path(root, get_app_root())
         self._log_item("Root", str(root))
         
-        if not root.exists():
+        if not root.exists() or (require_directory and not root.is_dir()):
             self._log_error(self.tr("scanner.error_not_exists"))
             if not subfolder_path:
                 try:
@@ -2768,6 +2775,8 @@ class AudiobookScanner:
                         conn.commit()
                 except Exception as e:
                     self._log_error(f"Database error marking missing root unavailable: {e}")
+            if require_directory:
+                raise ScanDirectoryUnavailable(str(root))
             return 0
         
         subfolder = None
@@ -2776,6 +2785,9 @@ class AudiobookScanner:
             if not subfolder.is_absolute():
                 subfolder = root / subfolder
             self._log_item("Subfolder", str(subfolder))
+            if require_directory and not subfolder.is_dir():
+                self._log_error(self.tr("scanner.error_not_exists"))
+                raise ScanDirectoryUnavailable(str(subfolder))
         
         with sqlite3.connect(self.db_file) as conn:
             c = conn.cursor()

@@ -228,6 +228,7 @@
         "scan_group": "라이브러리 업데이트",
         "scan_button": "라이브러리 스캔",
         "force_rescan": "강제 재스캔(캐시 우회 및 커버 아트 폴더 비우기)",
+        "auto_close_scan": "스캔이 성공적으로 완료되면 창 자동 닫기",
         "scan_info": "스캔하면 지정된 디렉토리의 모든 오디오북 목록이 업데이트됩니다",
         "save": "저장",
         "choose_directory": "디렉토리 선택",
@@ -339,7 +340,10 @@
         "title": "스캔 중...",
         "scanning": "오디오북 검색 중...",
         "close": "닫기",
-        "complete": "스캔 완료! 처리된 오디오북: {count}"
+        "show_log": "로그 표시",
+        "hide_log": "로그 숨기기",
+        "failed": "스캔을 완료하지 못했습니다.",
+        "complete": "스캔이 완료되었습니다."
     },
     "scanner": {
         "init_title": "오디오북 스캐너 초기화",

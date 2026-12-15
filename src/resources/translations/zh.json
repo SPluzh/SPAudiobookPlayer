@@ -228,6 +228,7 @@
         "scan_group": "库更新",
         "scan_button": "扫描库",
         "force_rescan": "强制重新扫描（绕过缓存并清除封面文件夹）",
+        "auto_close_scan": "扫描成功后自动关闭扫描窗口",
         "scan_info": "扫描将更新指定目录中的所有有声书列表",
         "save": "保存",
         "choose_directory": "选择目录",
@@ -339,7 +340,10 @@
         "title": "扫描中...",
         "scanning": "正在搜索有声书...",
         "close": "关闭",
-        "complete": "扫描完成！已处理有声书：{count}"
+        "show_log": "显示日志",
+        "hide_log": "隐藏日志",
+        "failed": "未能完成扫描。",
+        "complete": "扫描完成。"
     },
     "scanner": {
         "init_title": "有声书扫描器初始化",

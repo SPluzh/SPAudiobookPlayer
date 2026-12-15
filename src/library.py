@@ -2,6 +2,7 @@ import sys
 import os
 import subprocess
 import configparser
+import re
 import shutil
 import zlib
 from functools import lru_cache
@@ -278,7 +279,6 @@ class ScannerThread(QThread):
     """Background thread for scanning a directory for audiobooks"""
 
     progress = pyqtSignal(str)  # Log message signal
-    finished_scan = pyqtSignal(int)  # Number of audiobooks found signal
 
     def __init__(self, root_path, ffprobe_path=None, subfolder_path=None, force_rescan=False):
         """Initialize the scanner thread with target path(s) and optional ffprobe path"""
@@ -293,20 +293,22 @@ class ScannerThread(QThread):
         self.ffprobe_path = ffprobe_path
         self.subfolder_path = subfolder_path
         self.force_rescan = force_rescan
+        self.succeeded = False
 
-    def run(self):
+    def run(self) -> None:
         """Execute the scan process"""
         old_stdout = sys.stdout
-        total_count = 0
+        self.succeeded = False
         try:
             # Redirect stdout to capture logs
             sys.stdout = OutputCapture(self.progress)
 
-            from scanner import AudiobookScanner
+            from scanner import AudiobookScanner, ScanDirectoryUnavailable
             scanner = AudiobookScanner(
                 "settings.ini"
             )  # AudiobookScanner handles resources/ internally
             
+            paths = self.root_paths
             if self.subfolder_path:
                 sub_p = Path(self.subfolder_path)
                 target_root = None
@@ -324,36 +326,34 @@ class ScannerThread(QThread):
                             target_root = r
                             break
                 target_root = target_root or (self.root_paths[0] if self.root_paths else "")
-                if target_root:
-                    total_count = scanner.scan_directory(
-                        target_root,
+                paths = [target_root] if target_root else []
+            else:
+                scanner.mark_missing_roots_unavailable(paths)
+
+            all_paths_scanned = bool(paths)
+            clear_covers_cache = True
+            for idx, path in enumerate(paths):
+                if len(paths) > 1:
+                    print("\n" + "=" * 70)
+                    print(f"[{idx + 1}/{len(paths)}] {path}")
+                    print("=" * 70 + "\n")
+                try:
+                    scanner.scan_directory(
+                        path,
                         subfolder_path=self.subfolder_path,
                         verbose=True,
                         force_rescan=self.force_rescan,
-                        clear_covers_cache=True,
+                        clear_covers_cache=clear_covers_cache,
+                        require_directory=True,
                     )
-            else:
-                scanner.mark_missing_roots_unavailable(self.root_paths)
-                for idx, path in enumerate(self.root_paths):
-                    if len(self.root_paths) > 1:
-                        print("\n" + "=" * 70)
-                        print(f"[{idx + 1}/{len(self.root_paths)}] {path}")
-                        print("=" * 70 + "\n")
-                    count = scanner.scan_directory(
-                        path,
-                        subfolder_path=None,
-                        verbose=True,
-                        force_rescan=self.force_rescan,
-                        clear_covers_cache=(idx == 0),
-                    )
-                    total_count += count
+                    clear_covers_cache = False
+                except ScanDirectoryUnavailable:
+                    all_paths_scanned = False
+            self.succeeded = all_paths_scanned
         except Exception as e:
-            sys.stdout = old_stdout
-            print(f"Scanner error: {e}")
-            total_count = 0
+            print(f"{tr('error')}: {e}")
         finally:
             sys.stdout = old_stdout
-        self.finished_scan.emit(total_count)
 
 
 class CopyThread(QThread):
@@ -426,20 +426,25 @@ class CopyThread(QThread):
 
 
 class ScanProgressDialog(QDialog):
-    """Dialog showing scan progress with console output"""
+    """Show scan progress and an optional diagnostic log."""
 
-    def __init__(self, parent=None):
+    WINDOW_WIDTH = 700
+    scan_finished = pyqtSignal(bool)
+
+    def __init__(self, parent=None, *, auto_close: bool = True):
         """Initialize the scan progress dialog components"""
         super().__init__(parent)
-        self.setWindowTitle(tr("scan_dialog.title"))
-        self.setMinimumSize(700, 500)
         self.setModal(True)
+        self._auto_close = auto_close
 
         layout = QVBoxLayout(self)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        margins = layout.contentsMargins()
+        layout.addStrut(self.WINDOW_WIDTH - margins.left() - margins.right())
 
-        # Status Label
-        self.status_label = QLabel(tr("scan_dialog.scanning"))
+        self.status_label = QLabel()
         self.status_label.setObjectName("scanStatusLabel")
+        self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
         # Progress Bar
@@ -449,38 +454,66 @@ class ScanProgressDialog(QDialog):
         self.progress_bar.setTextVisible(False)
         layout.addWidget(self.progress_bar)
 
-        # Console Output
+        buttons = QHBoxLayout()
+        self.log_btn = QPushButton()
+        self.log_btn.setCheckable(True)
+        self.log_btn.toggled.connect(self._toggle_log)
+        buttons.addWidget(self.log_btn)
+        buttons.addStretch()
+
+        self.close_btn = QPushButton()
+        self.close_btn.clicked.connect(self.reject)
+        self.close_btn.hide()
+        buttons.addWidget(self.close_btn)
+        layout.addLayout(buttons)
+
         self.console = QTextEdit()
         self.console.setObjectName("scanConsole")
         self.console.setReadOnly(True)
         # Use monospaced font for console - properties extracted from #scanConsole in QSS
         font, _ = StyleManager.get_theme_property("scanConsole")
         self.console.setFont(font)
+        self.console.hide()
         layout.addWidget(self.console, 1)
 
-        # Close Button
-        self.close_btn = QPushButton(tr("scan_dialog.close"))
-        self.close_btn.setEnabled(False)
-        self.close_btn.clicked.connect(self.accept)
-        layout.addWidget(self.close_btn)
-
         self.thread = None
+        self._scanning = False
+        self._status_key = "scan_dialog.scanning"
+        self.update_texts()
+
+    def update_texts(self) -> None:
+        """Refresh the scan status and controls after a language change."""
+        self.setWindowTitle(tr("scan_dialog.title"))
+        self.status_label.setText(tr(self._status_key))
+        self.close_btn.setText(tr("scan_dialog.close"))
+        self._toggle_log(self.log_btn.isChecked())
+
+    def _toggle_log(self, expanded: bool) -> None:
+        self.console.setVisible(expanded)
+        self.log_btn.setText(
+            tr("scan_dialog.hide_log") if expanded else tr("scan_dialog.show_log")
+        )
+        if expanded:
+            self.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+            self.setFixedSize(self.WINDOW_WIDTH, 500)
+        else:
+            self.layout().setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
 
     def start_scan(self, root_path, ffprobe_path=None, subfolder_path=None, force_rescan=False):
         """Start the background scanning thread"""
         self.thread = ScannerThread(root_path, ffprobe_path, subfolder_path, force_rescan=force_rescan)
         self.thread.progress.connect(self.append_log)
-        self.thread.finished_scan.connect(self.on_finished)
+        self.thread.finished.connect(self.on_finished)
+        self._scanning = True
         self.thread.start()
 
-    def append_log(self, text):
+    def append_log(self, text: str) -> None:
         """Append log text to the console, handling carriage returns for in-place updates"""
         cursor = self.console.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
 
         # Try to parse progress percentage and item count to update the progress bar
         # Format: "15% | [15/100] Book Title"
-        import re
         match = re.search(r'(\d+)%\s+\|\s+\[(\d+)/(\d+)\]', text)
         if match:
             percent = int(match.group(1))
@@ -493,7 +526,9 @@ class ScanProgressDialog(QDialog):
             self.progress_bar.setFormat(f"{percent}% ({current}/{total})")
             
             # Update status label to show current phase
-            self.status_label.setText(f"{tr('scanner.processing_books')}: {current}/{total}")
+            if self._status_key != "scanner.processing_books":
+                self._status_key = "scanner.processing_books"
+                self.status_label.setText(tr(self._status_key))
 
         # Handle \r (carriage return) by overwriting the current line
         if "\r" in text:
@@ -517,21 +552,31 @@ class ScanProgressDialog(QDialog):
             self.console.verticalScrollBar().maximum()
         )
 
-    def on_finished(self, count):
-        """Update UI when scanning is finished"""
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(100)
-        self.progress_bar.setTextVisible(True)
-        self.progress_bar.setFormat("100%")
-        self.status_label.setText(trf("scan_dialog.complete", count=count))
-        self.close_btn.setEnabled(True)
+    def on_finished(self) -> None:
+        """Report completion and dismiss successful scans when configured."""
+        self._scanning = False
+        succeeded = self.thread.succeeded
+        close_automatically = succeeded and self._auto_close
+        if not close_automatically:
+            self._status_key = "scan_dialog.complete" if succeeded else "scan_dialog.failed"
+            self.status_label.setText(tr(self._status_key))
+            if succeeded:
+                self.progress_bar.setRange(0, 100)
+                self.progress_bar.setValue(100)
+                self.progress_bar.setFormat("%p%")
+                self.progress_bar.setTextVisible(True)
+            elif self.progress_bar.maximum() == 0:
+                self.progress_bar.setRange(0, 100)
+                self.progress_bar.setValue(0)
+            self.close_btn.show()
+        self.scan_finished.emit(succeeded)
+        if close_automatically:
+            self.accept()
 
-    def closeEvent(self, event):
-        """Prevent closing the dialog while the scan thread is running"""
-        if self.thread and self.thread.isRunning():
-            event.ignore()
-        else:
-            super().closeEvent(event)
+    def reject(self) -> None:
+        """Keep the dialog open until the worker has finished."""
+        if not self._scanning:
+            super().reject()
 
 from library_list import MultiLineDelegate, LibraryTree
 from library_tile import (

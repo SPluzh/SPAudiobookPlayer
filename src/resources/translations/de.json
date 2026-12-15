@@ -228,6 +228,7 @@
         "scan_group": "Bibliotheksaktualisierung",
         "scan_button": "Bibliothek scannen",
         "force_rescan": "Vollständigen Scan erzwingen (Cache umgehen und Cover-Ordner löschen)",
+        "auto_close_scan": "Scanfenster nach erfolgreichem Scan automatisch schließen",
         "scan_info": "Das Scannen aktualisiert die Liste aller Hörbücher im angegebenen Verzeichnis",
         "save": "Speichern",
         "choose_directory": "Verzeichnis wählen",
@@ -339,7 +340,10 @@
         "title": "Scannen...",
         "scanning": "Suche nach Hörbüchern...",
         "close": "Schließen",
-        "complete": "Scannen abgeschlossen! Verarbeitete Hörbücher: {count}"
+        "show_log": "Protokoll anzeigen",
+        "hide_log": "Protokoll ausblenden",
+        "failed": "Der Scan konnte nicht abgeschlossen werden.",
+        "complete": "Scan abgeschlossen."
     },
     "scanner": {
         "init_title": "HÖRBUCH-SCANNER INITIALISIERUNG",
@@ -371,7 +375,7 @@
         "saved_progress_count": "  Fortschrittsdatensätze gespeichert: {count}",
         "searching_books": "Suche nach Hörbüchern...",
         "found_folders": "  Ordner mit Audiodateien gefunden: {count}",
-        "processing_books": "HÖRBÜCHER VERARBEITEN",
+        "processing_books": "Hörbücher werden verarbeitet",
         "processing_item": "[{current}/{total}] {name}",
         "not_specified": "(nicht angegeben)",
         "unknown_author": "(unbekannter Autor)",
