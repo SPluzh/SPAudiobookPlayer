@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.47]
+- Simplified the scan window. The log starts collapsed, and the window keeps the same width when you open it.
+- The window closes automatically after a successful scan by default. You can turn this off in Scan Settings. If a scan fails, the window stays open so you can check the log.
+
 ## [1.8.46]
 - **Playback**: Fixed the volume resetting after restarting the app.
 
