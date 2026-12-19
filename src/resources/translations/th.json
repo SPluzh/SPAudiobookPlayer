@@ -406,6 +406,7 @@
         "cover_found": "  ปก: {name}",
         "progress_restored": "  ความคืบหน้า: {percent}% (กู้คืนแล้ว)",
         "skip_existing": "  ข้าม (ไม่พบการเปลี่ยนแปลง): {path}",
+        "skipped_count": "ข้ามหนังสือที่ไม่มีการเปลี่ยนแปลง: {count}",
         "checking_merged_folders": "กำลังตรวจสอบโฟลเดอร์ที่รวมกัน...",
         "merged_folders_found": "  พบโฟลเดอร์ {count} โฟลเดอร์ที่ทำเครื่องหมายว่ารวมกัน:",
         "cue_found": "  พบ CUE sheet: {count} แทร็ก",

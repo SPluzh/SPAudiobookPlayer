@@ -1,14 +1,16 @@
 import os
 import sqlite3
+import stat as stat_module
 import re
 import time
 from pathlib import Path
-from typing import Optional, List
+from typing import Dict, List, Optional, Tuple
 import configparser
 import json
 import sys
 import hashlib
 import shutil
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse, unquote
 
@@ -28,6 +30,20 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 class ScanDirectoryUnavailable(FileNotFoundError):
     """A requested library directory is unavailable."""
+
+
+class DirectoryFiles:
+    """Files classified during the initial directory traversal."""
+
+    def __init__(self):
+        self.audio: List[Path] = []
+        self.images: List[Path] = []
+        self.descriptions: List[Path] = []
+        self.cues: List[Path] = []
+        self.playlists: List[Path] = []
+        self.has_subdirs = False
+        self.attributes: Dict[Path, Optional[Tuple[int, float]]] = {}
+        self.complete = True
 
 
 class AudiobookScanner:
@@ -98,6 +114,7 @@ class AudiobookScanner:
         
         # Load settings
         self._load_settings()
+        self._skipped_books = 0
         
         # Paths
         db_path_str = self.config.get('Paths', 'database', fallback='data/audiobooks.db')
@@ -743,12 +760,13 @@ class AudiobookScanner:
             
         return metadata, chapters
 
-    def _extract_metadata(self, directory, files):
+    def _extract_metadata(self, directory, files, cue_files=None):
         """Extract metadata for the audiobook by checking .cue files or first few audio files"""
         metadata = {'author': '', 'title': '', 'narrator': '', 'year': ''}
         
         # 1. Try .cue files first
-        cue_files = list(directory.glob('*.cue'))
+        if cue_files is None:
+            cue_files = list(directory.glob('*.cue'))
         if cue_files:
             cue_meta, _ = self._parse_cue_file(cue_files[0])
             if cue_meta['author']: metadata['author'] = cue_meta['author']
@@ -1235,16 +1253,17 @@ class AudiobookScanner:
 
         return res
 
-    def _save_playlist_as_book(self, m3u_path, book_path, parent_path, name, root, conn, verbose=False, force_rescan=False):
+    def _save_playlist_as_book(
+        self, m3u_path, book_path, parent_path, name, root, conn,
+        verbose=False, force_rescan=False, listing=None, parent_listing=None,
+    ):
         """Save playlist as audiobook in the database"""
         c = conn.cursor()
-        self._log("")
-        self._log_info(self.tr("scanner.m3u_parsing", name=name), indent=2)
         entries, m3u_cover_sources = self._parse_m3u_with_meta(m3u_path)
         if not entries:
+            self._log_info(self.tr("scanner.m3u_parsing", name=name), indent=2)
             return
 
-        self._log_info(self.tr("scanner.m3u_files_loaded", count=len(entries)), indent=2)
         rel_m3u = self._safe_relative_path(m3u_path, root)
 
         f_author, f_title, f_narrator = self._parse_audiobook_name(name)
@@ -1261,13 +1280,18 @@ class AudiobookScanner:
             if self.inherit_parent_cover and parent_path != '':
                 parent_folder = folder_of_m3u.parent
                 if parent_folder != folder_of_m3u and parent_folder != root:
-                    parent_cover_file = self._find_cover_file_only(parent_folder)
+                    parent_cover_file = self._find_cover_file_only(
+                        parent_folder, parent_listing.images if parent_listing else None
+                    )
         except Exception:
             pass
 
         try:
-            stat = m3u_path.stat()
-            state_info = [f"M3U|{rel_m3u}|{stat.st_size}|{stat.st_mtime}", f"LANG|{language}"]
+            if listing is not None and not listing.complete:
+                raise OSError("Incomplete playlist directory listing")
+            attributes = listing.attributes if listing else None
+            size, mtime = self._file_attributes(m3u_path, attributes)
+            state_info = [f"M3U|{rel_m3u}|{size}|{mtime}", f"LANG|{language}"]
             if m3u_cover_sources:
                 state_info.append(f"M3U_COVER|{m3u_cover_sources[0]}")
             
@@ -1275,20 +1299,16 @@ class AudiobookScanner:
             if parent_cover_file:
                 cover_files.append(parent_cover_file)
             
-            root_covers = self._find_all_root_cover_files(folder_of_m3u)
+            root_covers = self._find_all_root_cover_files(folder_of_m3u, listing.images if listing else None)
             for rc in root_covers:
                 if rc not in cover_files:
                     cover_files.append(rc)
                     
             for c_file in cover_files:
-                try:
-                    cover_path = Path(c_file)
-                    if cover_path.exists():
-                        c_stat = cover_path.stat()
-                        state_info.append(f"COVER|{cover_path.name}|{c_stat.st_size}|{c_stat.st_mtime}")
-                except Exception:
-                    pass
-                    
+                cover_path = Path(c_file)
+                size, mtime = self._file_attributes(cover_path, attributes)
+                state_info.append(f"COVER|{cover_path.name}|{size}|{mtime}")
+
             state_str = "\n".join(sorted(state_info))
             current_state_hash = hashlib.md5(state_str.encode()).hexdigest()
         except Exception:
@@ -1298,7 +1318,7 @@ class AudiobookScanner:
         existing = c.fetchone()
         
         was_matched_by_hash = False
-        content_hash = self._get_content_hash(m3u_path)
+        content_hash = self._get_content_hash(m3u_path) if not existing else None
         if not existing and content_hash:
             c.execute("""
                 SELECT id, state_hash, path FROM audiobooks
@@ -1318,13 +1338,22 @@ class AudiobookScanner:
                     was_matched_by_hash = True
                     self._log_success(self.tr("scanner.matched_by_content", path=book_path), indent=2)
 
-        if existing and existing[1] == current_state_hash and not force_rescan and not was_matched_by_hash:
+        if existing and current_state_hash and existing[1] == current_state_hash and not force_rescan and not was_matched_by_hash:
             db_content_hash = existing[2] if len(existing) > 2 else None
+            if not db_content_hash:
+                content_hash = self._get_content_hash(m3u_path)
             if content_hash and not db_content_hash:
                 c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, content_hash = ? WHERE id = ?", (to_portable_path(root, get_app_root()), content_hash, existing[0]))
             else:
                 c.execute("UPDATE audiobooks SET is_available = 1, root_path = ? WHERE id = ?", (to_portable_path(root, get_app_root()), existing[0]))
+            self._skipped_books += 1
             return
+
+        self._log("")
+        self._log_info(self.tr("scanner.m3u_parsing", name=name), indent=2)
+        self._log_info(self.tr("scanner.m3u_files_loaded", count=len(entries)), indent=2)
+        if existing and not was_matched_by_hash:
+            content_hash = self._get_content_hash(m3u_path)
 
         from collections import Counter
         sizes = []
@@ -1456,7 +1485,7 @@ class AudiobookScanner:
                     pre_cached_m3u = (src, cached_path)
                     break
         if not cover_cached:
-            cover, cover_cached = self._find_cover(folder_of_m3u, book_path, parent_cover_file, force_update=is_rescan)
+            cover, cover_cached = self._find_cover(folder_of_m3u, book_path, parent_cover_file, force_update=is_rescan, listing=listing)
 
         if existing:
             book_id = existing[0]
@@ -1508,7 +1537,8 @@ class AudiobookScanner:
             force_update=is_rescan,
             m3u_cover_sources=m3u_cover_sources,
             m3u_dir=folder_of_m3u,
-            pre_cached_m3u=pre_cached_m3u
+            pre_cached_m3u=pre_cached_m3u,
+            listing=listing,
         )
 
         c.execute("DELETE FROM audiobook_files WHERE audiobook_id = ?", (book_id,))
@@ -1555,7 +1585,10 @@ class AudiobookScanner:
             year_recorded=year_recorded
         )
 
-    def _process_playlist_in_folder(self, folder, root, m3u_files, conn, save_folder_callback, verbose=False, force_rescan=False):
+    def _process_playlist_in_folder(
+        self, folder, root, m3u_files, conn, save_folder_callback,
+        verbose=False, force_rescan=False, listing=None, parent_listing=None,
+    ):
         """Process playlist files in a folder"""
         rel_folder = folder.relative_to(root)
 
@@ -1565,16 +1598,15 @@ class AudiobookScanner:
             is_generic = m3u_file.stem.lower() in ('playlist', 'book', 'index') or m3u_file.stem == folder.name
             
             # Check for subdirectories
-            has_subdirs = False
-            try:
-                for item in folder.iterdir():
-                    if item.is_dir():
-                        has_subdirs = True
-                        break
-            except Exception:
-                pass
-                
-            has_audio = self._has_audio_files(folder)
+            if listing is not None:
+                has_subdirs = listing.has_subdirs
+                has_audio = bool(listing.audio)
+            else:
+                try:
+                    has_subdirs = any(item.is_dir() for item in folder.iterdir())
+                except OSError:
+                    has_subdirs = False
+                has_audio = self._has_audio_files(folder)
             if is_generic and has_audio and not has_subdirs:
                 save_as_folder = True
 
@@ -1590,7 +1622,9 @@ class AudiobookScanner:
                     root=root,
                     conn=conn,
                     verbose=verbose,
-                    force_rescan=force_rescan
+                    force_rescan=force_rescan,
+                    listing=listing,
+                    parent_listing=parent_listing,
                 )
                 if parent:
                     save_folder_callback(parent)
@@ -1609,7 +1643,9 @@ class AudiobookScanner:
                         root=root,
                         conn=conn,
                         verbose=verbose,
-                        force_rescan=force_rescan
+                        force_rescan=force_rescan,
+                        listing=listing,
+                        parent_listing=parent_listing,
                     )
                     saved_any = True
                 except Exception as e:
@@ -1874,15 +1910,16 @@ class AudiobookScanner:
         
         return None
 
-    def _extract_embedded_cover(self, directory, key, force_update=False):
+    def _extract_embedded_cover(self, directory, key, force_update=False, audio_files=None):
         """Extract embedded cover image from audio files"""
         try:
-            audio_files = sorted(
-                f for f in directory.iterdir()
-                if f.is_file() and f.suffix.lower() in self.audio_extensions
-            )
-            
-            for f in audio_files[:3]:
+            if audio_files is None:
+                audio_files = [
+                    f for f in directory.iterdir()
+                    if f.is_file() and f.suffix.lower() in self.audio_extensions
+                ]
+
+            for f in sorted(audio_files)[:3]:
                 result = self._extract_cover_from_file(f, key, force_update=force_update)
                 if result:
                     return result
@@ -1890,7 +1927,7 @@ class AudiobookScanner:
             pass
         return None
     
-    def _find_cover(self, directory, key, parent_cover_file=None, force_update=False):
+    def _find_cover(self, directory, key, parent_cover_file=None, force_update=False, listing=None):
         """Find cover image (file or embedded) for the audiobook. Returns (original_path, cached_path)"""
         
         path_obj = Path(directory)
@@ -1949,7 +1986,7 @@ class AudiobookScanner:
         
         # 2. Search in current directory (any image)
         try:
-            for f in directory.iterdir():
+            for f in directory.iterdir() if listing is None else listing.images:
                 if f.is_file() and f.suffix.lower() in {'.jpg', '.jpeg', '.png', '.bmp', '.webp'}:
                      cached = cache_file(str(f))
                      return str(f), cached
@@ -1969,7 +2006,7 @@ class AudiobookScanner:
         # 3. Recursive search in subdirectories (priority names)
         for name in self.cover_names:
             try:
-                for p in directory.rglob(name):
+                for p in directory.rglob(name) if listing is None or listing.has_subdirs else ():
                     if p.is_file():
                         cached = cache_file(str(p))
                         return str(p), cached
@@ -1979,7 +2016,7 @@ class AudiobookScanner:
         # 4. Recursive search in subdirectories (any image)
         for ext in ('.jpg', '.jpeg', '.png', '.bmp', '.webp'):
             try:
-                for p in directory.rglob(f"*{ext}"):
+                for p in directory.rglob(f"*{ext}") if listing is None or listing.has_subdirs else ():
                     if p.is_file():
                         cached = cache_file(str(p))
                         return str(p), cached
@@ -1988,7 +2025,7 @@ class AudiobookScanner:
         
         # 5. Fallback to embedded cover
         # Embedded cover extraction already handles caching/extraction to covers_dir
-        embedded_path = self._extract_embedded_cover(directory, key, force_update=force_update)
+        embedded_path = self._extract_embedded_cover(directory, key, force_update=force_update, audio_files=listing.audio if listing else None)
         if embedded_path:
              # For embedded covers, we don't have an "original" file path, so return None for original
              return None, embedded_path
@@ -2037,6 +2074,7 @@ class AudiobookScanner:
         m3u_cover_sources: Optional[List[str]] = None,
         m3u_dir: Optional[Path] = None,
         pre_cached_m3u: Optional[tuple] = None,
+        listing: Optional[DirectoryFiles] = None,
     ):
         """
         Scan for all available covers, cache them, and save to audiobook_covers table.
@@ -2088,7 +2126,11 @@ class AudiobookScanner:
         if not path_obj.is_file():
             try:
                 for ext in ('.jpg', '.jpeg', '.png', '.bmp', '.webp'):
-                    for p in path_obj.rglob(f"*{ext}"):
+                    if listing is not None and not listing.has_subdirs:
+                        candidates = (p for p in listing.images if p.suffix.lower() == ext)
+                    else:
+                        candidates = path_obj.rglob(f"*{ext}")
+                    for p in candidates:
                         if p.is_file():
                             file_covers.append(p)
             except Exception:
@@ -2304,11 +2346,13 @@ class AudiobookScanner:
                     except Exception:
                         pass
 
-                    if is_merged or is_playlist:
+                    if (is_merged or is_playlist) and (listing is None or listing.has_subdirs):
                         audio_files = sorted(
                             [f for f in path_obj.rglob('*')
                              if f.is_file() and f.suffix.lower() in self.audio_extensions]
                         )
+                    elif listing is not None:
+                        audio_files = sorted(listing.audio)
                     else:
                         audio_files = sorted(
                             [f for f in path_obj.iterdir()
@@ -2419,63 +2463,46 @@ class AudiobookScanner:
         except Exception:
             return None
 
-    def _calculate_state_hash(self, files, cover_file=None, description_file=None, language=None):
-        """Calculate hash based on audio files, cover image(s), description file, and language
-        
-        Args:
-            files: List of audio file paths
-            cover_file: Path or list/tuple of paths to cover image files (optional)
-            description_file: Path to description text file (optional)
-            language: Detected language code, e.g. 'ru' (optional)
-        
-        Returns:
-            MD5 hash string
-        """
+    @staticmethod
+    def _file_attributes(path: Path, attributes=None) -> Tuple[int, float]:
+        """Return the size and mtime captured during traversal, or stat the path."""
+        if attributes is not None and path in attributes:
+            value = attributes[path]
+            if value is None:
+                raise OSError(f"Could not read file attributes: {path}")
+            return value
+        stat = path.stat()
+        return stat.st_size, stat.st_mtime
+
+    def _calculate_state_hash(self, files, cover_file=None, description_file=None, language=None, attributes=None):
+        """Calculate the original MD5 state hash, or an empty hash if any stat fails."""
         state_info = []
-        
-        # Audio files
-        for f in files:
-            try:
-                stat = f.stat()
-                state_info.append(f"AUDIO|{f.name}|{stat.st_size}|{stat.st_mtime}")
-            except Exception:
-                continue
-        
-        # Cover files (can be a single path, a list/tuple of paths, or None)
-        if cover_file:
-            if isinstance(cover_file, (list, tuple, set)):
-                cover_files = cover_file
-            else:
-                cover_files = [cover_file]
-                
-            for c_file in cover_files:
-                try:
-                    cover_path = Path(c_file)
-                    if cover_path.exists():
-                        stat = cover_path.stat()
-                        state_info.append(f"COVER|{cover_path.name}|{stat.st_size}|{stat.st_mtime}")
-                except Exception:
-                    pass
-        
-        # Description file
-        if description_file:
-            try:
-                desc_path = Path(description_file)
-                if desc_path.exists():
-                    stat = desc_path.stat()
-                    state_info.append(f"DESC|{desc_path.name}|{stat.st_size}|{stat.st_mtime}")
-            except Exception:
-                pass
-        
-        # Language tag
+        try:
+            for f in files:
+                size, mtime = self._file_attributes(f, attributes)
+                state_info.append(f"AUDIO|{f.name}|{size}|{mtime}")
+
+            if cover_file:
+                covers = cover_file if isinstance(cover_file, (list, tuple, set)) else [cover_file]
+                for c_file in covers:
+                    path = Path(c_file)
+                    size, mtime = self._file_attributes(path, attributes)
+                    state_info.append(f"COVER|{path.name}|{size}|{mtime}")
+
+            if description_file:
+                path = Path(description_file)
+                size, mtime = self._file_attributes(path, attributes)
+                state_info.append(f"DESC|{path.name}|{size}|{mtime}")
+        except OSError:
+            return ''
+
         if language:
             state_info.append(f"LANG|{language}")
 
-        # Sort for consistency
         state_str = "\n".join(sorted(state_info))
         return hashlib.md5(state_str.encode('utf-8')).hexdigest()
 
-    def _find_cover_file_only(self, directory):
+    def _find_cover_file_only(self, directory, images=None):
         """Find cover image file in the specified directory only (no recursion or embedding)"""
         path_obj = Path(directory)
         if not path_obj.exists() or path_obj.is_file():
@@ -2492,7 +2519,7 @@ class AudiobookScanner:
                 
         # 2. Search in directory (any image)
         try:
-            for f in sorted(path_obj.iterdir()):
+            for f in sorted(path_obj.iterdir() if images is None else images):
                 if f.is_file() and f.suffix.lower() in {'.jpg', '.jpeg', '.png', '.bmp', '.webp'}:
                     return str(f)
         except (PermissionError, OSError):
@@ -2500,7 +2527,7 @@ class AudiobookScanner:
             
         return None
 
-    def _find_all_root_cover_files(self, directory):
+    def _find_all_root_cover_files(self, directory, images=None):
         """Find all cover image files in the root directory only (no rglob)
         
         Args:
@@ -2509,6 +2536,9 @@ class AudiobookScanner:
         Returns:
             List of string paths to cover files
         """
+        if images is not None:
+            return sorted(str(f) for f in images)
+
         path_obj = Path(directory)
         if path_obj.is_file():
             return []
@@ -2580,7 +2610,7 @@ class AudiobookScanner:
         
         return None
 
-    def _find_description_file(self, directory):
+    def _find_description_file(self, directory, descriptions=None):
         """Find description text file
         
         Searches for text files in the following priority:
@@ -2599,10 +2629,10 @@ class AudiobookScanner:
         path_obj = Path(directory)
         
         # Standalone file - no description
-        if path_obj.is_file():
+        if descriptions is None and path_obj.is_file():
             return None
         
-        potential_desc_files = sorted([f for f in directory.glob("*.txt")])
+        potential_desc_files = sorted(directory.glob("*.txt") if descriptions is None else descriptions)
         if not potential_desc_files:
             return None
         
@@ -2723,8 +2753,9 @@ class AudiobookScanner:
 
         updated = 0
         try:
-            with sqlite3.connect(self.db_file) as conn:
+            with closing(sqlite3.connect(self.db_file)) as conn, conn:
                 c = conn.cursor()
+                c.execute("PRAGMA foreign_keys = ON")
                 c.execute(
                     "SELECT DISTINCT root_path FROM audiobooks WHERE root_path IS NOT NULL AND root_path != ''"
                 )
@@ -2755,6 +2786,7 @@ class AudiobookScanner:
     ) -> int:
         """Scan recursively for audiobooks, optionally requiring the target directory."""
         start_time = time.time()
+        self._skipped_books = 0
         self._log_header(self.tr("scanner.scan_start"))
         
         root = resolve_portable_path(root_path, get_app_root())
@@ -2766,8 +2798,9 @@ class AudiobookScanner:
             self._log_error(self.tr("scanner.error_not_exists"))
             if not subfolder_path:
                 try:
-                    with sqlite3.connect(self.db_file) as conn:
+                    with closing(sqlite3.connect(self.db_file)) as conn, conn:
                         c = conn.cursor()
+                        c.execute("PRAGMA foreign_keys = ON")
                         c.execute(
                             "UPDATE audiobooks SET is_available = 0 WHERE root_path IN (?, ?)",
                             (root_str, abs_root_str),
@@ -2789,7 +2822,7 @@ class AudiobookScanner:
                 self._log_error(self.tr("scanner.error_not_exists"))
                 raise ScanDirectoryUnavailable(str(subfolder))
         
-        with sqlite3.connect(self.db_file) as conn:
+        with closing(sqlite3.connect(self.db_file)) as conn, conn:
             c = conn.cursor()
             # Performance optimizations for SQLite
             c.execute("PRAGMA foreign_keys = ON")
@@ -2925,53 +2958,84 @@ class AudiobookScanner:
             self._log_section(self.tr("scanner.searching_books"))
             
             folders = []
+            directory_files = {}
             walk_target = subfolder if subfolder else root
-            for dirpath, dirnames, filenames in os.walk(walk_target):
-                d = Path(dirpath)
+            pending = [(walk_target, None)]
+            merged_audio = {}
+            while pending:
+                d, merged_owner = pending.pop()
                 try:
                     rel_path_str = str(d.relative_to(root))
-                except ValueError: continue
-                
-                if rel_path_str == '.': continue
-                
-                # Check for merged parent
-                is_child_of_merged = False
-                for mp in merged_paths_set:
-                    if rel_path_str.startswith(mp + os.sep):
-                        is_child_of_merged = True
-                        break
-                
-                if is_child_of_merged:
-                    dirnames.clear() # Skip subdirectories
+                except ValueError:
                     continue
-                
-                # Check for audio files or playlist files in current filenames list (fast)
-                has_audio = any(Path(fn).suffix.lower() in self.audio_extensions for fn in filenames)
-                has_playlist = any(Path(fn).suffix.lower() in ('.m3u', '.m3u8') for fn in filenames)
-                
-                if has_audio or has_playlist or (rel_path_str in merged_paths_set):
-                    folders.append(d)
-            
-            self._log_info(self.tr("scanner.found_folders", count=len(folders)))
-            
-            # Find standalone files and M3U playlists in root early to get total count
-            standalone_files = []
-            standalone_m3u = []
-            if not subfolder:
-                try:
-                    for f in root.iterdir():
-                        if f.is_file() and f.suffix.lower() in self.audio_extensions:
-                            standalone_files.append(f)
-                except PermissionError:
-                    pass
 
+                if merged_owner is None and any(
+                    rel_path_str.startswith(mp + os.sep) for mp in merged_paths_set
+                ):
+                    continue
+
+                listing = DirectoryFiles()
+                children = []
                 try:
-                    for f in root.iterdir():
-                        if f.is_file() and f.suffix.lower() in ('.m3u', '.m3u8'):
-                            standalone_m3u.append(f)
-                except PermissionError:
-                    pass
-            
+                    with os.scandir(d) as entries:
+                        for entry in entries:
+                            try:
+                                if entry.is_dir():
+                                    listing.has_subdirs = True
+                                    if entry.is_dir(follow_symlinks=False):
+                                        children.append(d / entry.name)
+                                    continue
+                                if not entry.is_file():
+                                    continue
+                                f = d / entry.name
+                                ext = f.suffix.lower()
+                                if ext in self.audio_extensions:
+                                    listing.audio.append(f)
+                                if ext in ('.jpg', '.jpeg', '.png', '.bmp', '.webp'):
+                                    listing.images.append(f)
+                                if ext == '.txt':
+                                    listing.descriptions.append(f)
+                                if ext == '.cue':
+                                    listing.cues.append(f)
+                                if ext in ('.m3u', '.m3u8'):
+                                    listing.playlists.append(f)
+                                if ext in self.audio_extensions or ext in (
+                                    '.jpg', '.jpeg', '.png', '.bmp', '.webp', '.txt', '.m3u', '.m3u8'
+                                ):
+                                    try:
+                                        stat = entry.stat()
+                                        listing.attributes[f] = (stat.st_size, stat.st_mtime)
+                                    except OSError:
+                                        listing.attributes[f] = None
+                            except OSError:
+                                listing.complete = False
+                                continue
+                except OSError:
+                    listing.complete = False
+
+                if merged_owner is not None:
+                    owner_listing = directory_files[merged_owner]
+                    merged_audio[merged_owner].extend(listing.audio)
+                    owner_listing.attributes.update(listing.attributes)
+                    owner_listing.complete &= listing.complete
+                else:
+                    directory_files[d] = listing
+                    if rel_path_str != '.' and (
+                        listing.audio or listing.playlists or rel_path_str in merged_paths_set
+                    ):
+                        folders.append(d)
+                    if rel_path_str in merged_paths_set:
+                        merged_owner = d
+                        merged_audio[d] = list(listing.audio)
+                pending.extend((child, merged_owner) for child in reversed(children))
+
+            self._log_info(self.tr("scanner.found_folders", count=len(folders)))
+
+            # The library root holds standalone books rather than a folder book.
+            root_listing = directory_files.get(root, DirectoryFiles())
+            standalone_files = root_listing.audio if not subfolder else []
+            standalone_m3u = root_listing.playlists if not subfolder else []
+
             total_items = len(folders) + len(standalone_files) + len(standalone_m3u)
             
             # Cleanup old cache entries (older than 30 days)
@@ -3030,9 +3094,14 @@ class AudiobookScanner:
                 progress_text = self.tr("scanner.processing_item", current=idx, total=total_items, name=folder.name)
                 self._log(f"\r{percent}% | {progress_text}", end="")
                 
-                m3u_files = self._find_playlist_files(folder)
+                listing = directory_files[folder]
+                m3u_files = sorted(listing.playlists)
                 if m3u_files:
-                    self._process_playlist_in_folder(folder, root, m3u_files, conn, save_folder, verbose, force_rescan=force_rescan)
+                    self._process_playlist_in_folder(
+                        folder, root, m3u_files, conn, save_folder, verbose,
+                        force_rescan=force_rescan, listing=listing,
+                        parent_listing=directory_files.get(folder.parent),
+                    )
                     continue
                 
                 # Get file list
@@ -3043,16 +3112,10 @@ class AudiobookScanner:
                 if is_merged:
                     # Recursive scan for merged folders
                     # We look for all audio files in this directory AND subdirectories
-                    files = sorted(
-                        f for f in folder.rglob('*')
-                        if f.is_file() and f.suffix.lower() in self.audio_extensions
-                    )
+                    files = sorted(merged_audio[folder])
                 else:
                     # Standard flat scan
-                    files = sorted(
-                        f for f in folder.iterdir()
-                        if f.is_file() and f.suffix.lower() in self.audio_extensions
-                    )
+                    files = sorted(listing.audio)
                 
                 # Query database for existing record
                 c.execute("SELECT id, state_hash, codec, total_size, cover_path, content_hash FROM audiobooks WHERE path = ?", (str(rel),))
@@ -3060,7 +3123,7 @@ class AudiobookScanner:
                 
                 was_matched_by_hash = False
                 content_hash = None
-                if files:
+                if files and not existing_row_data:
                     content_hash = self._get_content_hash(files[0])
                 
                 if not existing_row_data and content_hash:
@@ -3092,32 +3155,38 @@ class AudiobookScanner:
                     if not cover_p.is_absolute():
                         cover_p = root / cover_p
                     try:
-                        if cover_p.is_file():
+                        if cover_p in listing.attributes:
                             cover_files.append(str(cover_p))
-                    except Exception:
+                        else:
+                            cover_stat = cover_p.stat()
+                            if stat_module.S_ISREG(cover_stat.st_mode):
+                                cover_files.append(str(cover_p))
+                                listing.attributes[cover_p] = (
+                                    cover_stat.st_size, cover_stat.st_mtime
+                                )
+                    except (FileNotFoundError, NotADirectoryError):
                         pass
+                    except OSError:
+                        listing.complete = False
                 
                 # Also include all root covers to detect new covers added to root
-                root_covers = self._find_all_root_cover_files(folder)
+                root_covers = self._find_all_root_cover_files(folder, listing.images)
                 for rc in root_covers:
                     if rc not in cover_files:
                         cover_files.append(rc)
                 
-                description_file_path = self._find_description_file(folder)
-                
-                # Verbose logging (using primary cover file if found)
-                if verbose:
-                    primary_cover = cover_files[0] if cover_files else None
-                    if primary_cover:
-                        self._log_info(f"Cover: {Path(primary_cover).name}", indent=2)
-                    if description_file_path:
-                        self._log_info(f"Description: {Path(description_file_path).name}", indent=2)
+                description_file_path = self._find_description_file(folder, listing.descriptions)
                 
                 # Detect language from folder name (fast, needed for hash)
                 language = self._detect_language(folder.name)
 
                 # Calculate current state hash (extremely fast!)
-                current_state_hash = self._calculate_state_hash(files, cover_files, description_file_path, language=language)
+                current_state_hash = (
+                    self._calculate_state_hash(
+                        files, cover_files, description_file_path, language=language,
+                        attributes=listing.attributes,
+                    ) if listing.complete else ''
+                )
                 
                 # Skip if valid existing record found and codec is populated
                 if existing_row_data:
@@ -3126,12 +3195,14 @@ class AudiobookScanner:
                     db_codec = existing_row_data[2]
                     db_total_size = existing_row_data[3]
                     
-                    if not force_rescan and db_hash == current_state_hash and db_codec is not None and not was_matched_by_hash:
+                    if not force_rescan and current_state_hash and db_hash == current_state_hash and db_codec is not None and not was_matched_by_hash:
                         db_content_hash = existing_row_data[5] if len(existing_row_data) > 5 else None
+                        if files and not db_content_hash:
+                            content_hash = self._get_content_hash(files[0])
                         if content_hash and not db_content_hash:
                             if not db_total_size:
                                 try:
-                                    total_size = sum(f.stat().st_size for f in files)
+                                    total_size = sum(self._file_attributes(f, listing.attributes)[0] for f in files)
                                 except Exception:
                                     total_size = 0
                                 c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ?, content_hash = ? WHERE id = ?", (root_str, total_size, content_hash, db_id))
@@ -3140,18 +3211,28 @@ class AudiobookScanner:
                         else:
                             if not db_total_size:
                                 try:
-                                    total_size = sum(f.stat().st_size for f in files)
+                                    total_size = sum(self._file_attributes(f, listing.attributes)[0] for f in files)
                                 except Exception:
                                     total_size = 0
                                 c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ? WHERE id = ?", (root_str, total_size, db_id))
                             else:
                                 c.execute("UPDATE audiobooks SET is_available = 1, root_path = ? WHERE id = ?", (root_str, db_id))
-                        if verbose:
-                            self._log_info(self.tr('scanner.skip_existing', path=rel), indent=2)
+                        self._skipped_books += 1
                         continue
                 
+                # Verbose logging (using primary cover file if found)
+                if verbose:
+                    primary_cover = cover_files[0] if cover_files else None
+                    if primary_cover:
+                        self._log_info(f"Cover: {Path(primary_cover).name}", indent=2)
+                    if description_file_path:
+                        self._log_info(f"Description: {Path(description_file_path).name}", indent=2)
+
+                if files and existing_row_data and not was_matched_by_hash:
+                    content_hash = self._get_content_hash(files[0])
+
                 # Extract metadata from tags
-                metadata = self._extract_metadata(folder, files)
+                metadata = self._extract_metadata(folder, files, cue_files=listing.cues)
                 t_author = metadata.get('author', '')
                 t_title = metadata.get('title', '')
                 t_narrator = metadata.get('narrator', '')
@@ -3211,7 +3292,7 @@ class AudiobookScanner:
                 total_size = 0
                 for f in files:
                     try:
-                        total_size += f.stat().st_size
+                        total_size += self._file_attributes(f, listing.attributes)[0]
                     except Exception:
                         pass
 
@@ -3249,16 +3330,19 @@ class AudiobookScanner:
                     if self.inherit_parent_cover and str(parent) != '':
                         parent_folder = root / parent
                         if parent_folder != folder and parent_folder != root:
-                            parent_cover_file = self._find_cover_file_only(parent_folder)
+                            parent_listing = directory_files.get(parent_folder)
+                            parent_cover_file = self._find_cover_file_only(
+                                parent_folder, parent_listing.images if parent_listing else None
+                            )
                 except Exception:
                     pass
 
                 is_rescan = existing_row_data is not None
                 # Search for cover image
-                cover, cover_cached = self._find_cover(folder, str(rel), parent_cover_file, force_update=is_rescan)
+                cover, cover_cached = self._find_cover(folder, str(rel), parent_cover_file, force_update=is_rescan, listing=listing)
 
                 # Check for .cue files in this folder
-                cue_files = list(folder.glob('*.cue'))
+                cue_files = listing.cues
                 cue_data_chapters = []
                 if cue_files:
                     _, cue_data_chapters = self._parse_cue_file(cue_files[0])
@@ -3486,7 +3570,7 @@ class AudiobookScanner:
                     book_id = c.fetchone()[0]
 
                 # Scan and cache all available covers, and save to audiobook_covers table
-                self._scan_and_save_all_covers(conn, folder, str(rel), book_id, cover_cached, parent_cover_file, force_update=is_rescan)
+                self._scan_and_save_all_covers(conn, folder, str(rel), book_id, cover_cached, parent_cover_file, force_update=is_rescan, listing=listing)
 
                 # Update files list: remove old and insert current files
                 c.execute("DELETE FROM audiobook_files WHERE audiobook_id = ?", (book_id,))
@@ -3587,7 +3671,7 @@ class AudiobookScanner:
                     self._log(f"\r{percent}% | {progress_text}", end="")
                     
                     try:
-                        self._process_standalone_file(f, root, conn, verbose=verbose, force_rescan=force_rescan)
+                        self._process_standalone_file(f, root, conn, verbose=verbose, force_rescan=force_rescan, attributes=root_listing.attributes)
                     except Exception as e:
                         self._log_error(f"Error processing file '{f.name}': {e}", indent=2)
             else:
@@ -3612,7 +3696,8 @@ class AudiobookScanner:
                             root=root,
                             conn=conn,
                             verbose=verbose,
-                            force_rescan=force_rescan
+                            force_rescan=force_rescan,
+                            listing=root_listing,
                         )
                     except Exception as e:
                         self._log_error(f"Error processing playlist '{m3u_file.name}': {e}", indent=2)
@@ -3625,11 +3710,6 @@ class AudiobookScanner:
             c.execute("DROP TABLE temp_state")
             conn.commit()
         
-        try:
-            conn.close()
-        except Exception:
-            pass
-        
         # Result statistics
         elapsed_time = time.time() - start_time
         elapsed_minutes = int(elapsed_time // 60)
@@ -3637,13 +3717,14 @@ class AudiobookScanner:
         
         self._log_header(self.tr("scanner.scan_complete"))
         self._log_info(self.tr("scanner.processed_count", count=total_processed))
+        self._log_info(self.tr("scanner.skipped_count", count=self._skipped_books))
         self._log_info(self.tr("scanner.elapsed_time", minutes=elapsed_minutes, seconds=elapsed_seconds))
         self._log_info(self.tr("scanner.db_file", path=self.db_file))
         self._log("")
         
         return total_processed
 
-    def _process_standalone_file(self, file_path: Path, root: Path, conn, verbose=False, force_rescan=False):
+    def _process_standalone_file(self, file_path: Path, root: Path, conn, verbose=False, force_rescan=False, attributes=None):
         """Process a single audio file as a book"""
         c = conn.cursor()
         
@@ -3655,14 +3736,14 @@ class AudiobookScanner:
         description_file_path = None  # Standalone files don't have description files
         
         # Calculate current state hash
-        current_state_hash = self._calculate_state_hash([file_path], cover_file_path, description_file_path)
+        current_state_hash = self._calculate_state_hash([file_path], cover_file_path, description_file_path, attributes=attributes)
         
         # Check for existing
         c.execute("SELECT id, state_hash, codec, cover_path, cached_cover_path, total_size, content_hash FROM audiobooks WHERE path = ?", (str(rel),))
         existing_row_data = c.fetchone()
         
         was_matched_by_hash = False
-        content_hash = self._get_content_hash(file_path)
+        content_hash = self._get_content_hash(file_path) if not existing_row_data else None
         if not existing_row_data and content_hash:
             # Fallback to lookup by content_hash to preserve progress on rename/move WITHIN the same root
             portable_root = to_portable_path(root, get_app_root())
@@ -3691,12 +3772,14 @@ class AudiobookScanner:
             db_hash = existing_row_data[1]
             db_codec = existing_row_data[2]
             db_total_size = existing_row_data[5]
-            if not force_rescan and db_hash == current_state_hash and db_codec is not None and not was_matched_by_hash:
+            if not force_rescan and current_state_hash and db_hash == current_state_hash and db_codec is not None and not was_matched_by_hash:
                 db_content_hash = existing_row_data[6] if len(existing_row_data) > 6 else None
+                if not db_content_hash:
+                    content_hash = self._get_content_hash(file_path)
                 if content_hash and not db_content_hash:
                     if not db_total_size:
                         try:
-                            total_size = file_path.stat().st_size
+                            total_size = self._file_attributes(file_path, attributes)[0]
                         except Exception:
                             total_size = 0
                         c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ?, content_hash = ? WHERE id = ?", (to_portable_path(root, get_app_root()), total_size, content_hash, db_id))
@@ -3705,15 +3788,17 @@ class AudiobookScanner:
                 else:
                     if not db_total_size:
                         try:
-                            total_size = file_path.stat().st_size
+                            total_size = self._file_attributes(file_path, attributes)[0]
                         except Exception:
                             total_size = 0
                         c.execute("UPDATE audiobooks SET is_available = 1, root_path = ?, total_size = ? WHERE id = ?", (to_portable_path(root, get_app_root()), total_size, db_id))
                     else:
                         c.execute("UPDATE audiobooks SET is_available = 1, root_path = ? WHERE id = ?", (to_portable_path(root, get_app_root()), db_id))
-                if verbose:
-                    self._log_info(self.tr('scanner.skip_existing', path=rel), indent=2)
+                self._skipped_books += 1
                 return
+
+        if existing_row_data and not was_matched_by_hash:
+            content_hash = self._get_content_hash(file_path)
 
         # Extract metadata
         # For single file, treat it as the "folder" for metadata extraction purposes
@@ -3819,7 +3904,7 @@ class AudiobookScanner:
         # Get standalone file size
         total_size = 0
         try:
-            total_size = file_path.stat().st_size
+            total_size = self._file_attributes(file_path, attributes)[0]
         except Exception:
             pass
 

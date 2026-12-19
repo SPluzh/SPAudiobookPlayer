@@ -447,7 +447,7 @@ class TestScannerExecution:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        def mock_extract(directory, files):
+        def mock_extract(directory, files, cue_files=None):
             return {
                 'author': 'Budzhold',
                 'title': 'Barrayar',
@@ -559,7 +559,7 @@ class TestScanProgressLogging:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'Title', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'Title', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
         
         logged_lines = []
@@ -619,7 +619,7 @@ class TestSubfolderScanning:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': Path(dir).name, 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': Path(dir).name, 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
 
         try:
@@ -681,7 +681,7 @@ class TestCoverInheritance:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'CD 1', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'CD 1', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
         
         # Set covers_dir
@@ -745,7 +745,7 @@ class TestCoverInheritance:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'CD 1', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'CD 1', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
         
         # Set covers_dir
@@ -800,7 +800,7 @@ class TestCoverInheritance:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'Book directly in root', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'Book directly in root', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
         
         mock_scanner.covers_dir = temp_dir / "covers"
@@ -849,7 +849,7 @@ class TestCoverInheritance:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'CD 1', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'CD 1', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
         
         mock_scanner.covers_dir = temp_dir / "covers"
@@ -899,7 +899,7 @@ class TestM3UCoverChange:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'M3U Book', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'M3U Book', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
         
         # Set covers_dir
@@ -981,7 +981,7 @@ class TestCoverForcedUpdateOnRescan:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'Rescan Cover Book', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'Rescan Cover Book', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
         
         # Set covers_dir
@@ -1044,7 +1044,7 @@ class TestCoverForcedUpdateOnRescan:
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
         
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': 'Backfill Book', 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': 'Backfill Book', 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 10.0, 'bitrate': 128, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
 
         try:
@@ -1158,7 +1158,7 @@ class TestM3UNetworkAndUNCPaths:
 
         original_extract = mock_scanner._extract_metadata
         original_analyze = mock_scanner._analyze_file_fast
-        mock_scanner._extract_metadata = lambda dir, files: {'author': 'Auth', 'title': dir.name, 'narrator': ''}
+        mock_scanner._extract_metadata = lambda dir, files, cue_files=None: {'author': 'Auth', 'title': dir.name, 'narrator': ''}
         mock_scanner._analyze_file_fast = lambda path, verbose=False: {'duration': 15.0, 'bitrate': 128000, 'codec': 'mp3', 'container': 'mp3', 'is_vbr': False}
 
         # Simulate _parse_m3u_file returning a UNC path while root is a mapped drive (temp_dir)

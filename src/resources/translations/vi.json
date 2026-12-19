@@ -406,6 +406,7 @@
         "cover_found": "  Ảnh bìa: {name}",
         "progress_restored": "  Tiến trình: {percent}% (đã khôi phục)",
         "skip_existing": "  Đã bỏ qua (không thấy thay đổi): {path}",
+        "skipped_count": "Sách không thay đổi đã bỏ qua: {count}",
         "checking_merged_folders": "Kiểm tra các thư mục đã gộp...",
         "merged_folders_found": "  Tìm thấy {count} thư mục được đánh dấu là gộp:",
         "cue_found": "  Tìm thấy tệp CUE: {count} chương",

@@ -388,6 +388,7 @@
         "cover_found": "  Cover: {name}",
         "progress_restored": "  Fortschritt: {percent}% (wiederhergestellt)",
         "skip_existing": "  Übersprungen (keine Änderungen erkannt): {path}",
+        "skipped_count": "Unveränderte Bücher übersprungen: {count}",
         "checking_merged_folders": "Überprüfung auf zusammengeführte Ordner...",
         "merged_folders_found": "  {count} zusammengeführte Ordner gefunden:",
         "cue_found": "  CUE-Sheet gefunden: {count} Titel",

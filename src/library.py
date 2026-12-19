@@ -299,9 +299,10 @@ class ScannerThread(QThread):
         """Execute the scan process"""
         old_stdout = sys.stdout
         self.succeeded = False
+        capture = OutputCapture(self.progress, interval=0.15)
         try:
             # Redirect stdout to capture logs
-            sys.stdout = OutputCapture(self.progress)
+            sys.stdout = capture
 
             from scanner import AudiobookScanner, ScanDirectoryUnavailable
             scanner = AudiobookScanner(
@@ -354,6 +355,7 @@ class ScannerThread(QThread):
             print(f"{tr('error')}: {e}")
         finally:
             sys.stdout = old_stdout
+            capture.flush_pending()
 
 
 class CopyThread(QThread):
@@ -514,11 +516,9 @@ class ScanProgressDialog(QDialog):
 
         # Try to parse progress percentage and item count to update the progress bar
         # Format: "15% | [15/100] Book Title"
-        match = re.search(r'(\d+)%\s+\|\s+\[(\d+)/(\d+)\]', text)
-        if match:
-            percent = int(match.group(1))
-            current = int(match.group(2))
-            total = int(match.group(3))
+        matches = re.findall(r'(\d+)%\s+\|\s+\[(\d+)/(\d+)\]', text)
+        if matches:
+            percent, current, total = map(int, matches[-1])
             
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(percent)

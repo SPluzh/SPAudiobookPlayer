@@ -388,6 +388,7 @@
         "cover_found": "  Capa: {name}",
         "progress_restored": "  Progresso: {percent}% (restaurado)",
         "skip_existing": "  Ignorado (nenhuma alteração detectada): {path}",
+        "skipped_count": "Livros sem alterações ignorados: {count}",
         "checking_merged_folders": "Verificando pastas mescladas...",
         "merged_folders_found": "  Encontrada(s) {count} pasta(s) marcada(s) como mesclada(s):",
         "cue_found": "  CUE sheet encontrada: {count} faixas",

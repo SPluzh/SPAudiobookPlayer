@@ -388,6 +388,7 @@
         "cover_found": "  커버: {name}",
         "progress_restored": "  진행률: {percent}% (복원됨)",
         "skip_existing": "  건너뜀 (변경 사항 없음): {path}",
+        "skipped_count": "변경 없이 건너뛴 책: {count}",
         "checking_merged_folders": "병합된 폴더 확인 중...",
         "merged_folders_found": "  병합된 것으로 표시된 폴더 {count}개 발견:",
         "cue_found": "  CUE 시트 발견: {count}개 트랙",

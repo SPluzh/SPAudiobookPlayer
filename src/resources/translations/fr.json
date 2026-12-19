@@ -388,6 +388,7 @@
         "cover_found": "  Couverture : {name}",
         "progress_restored": "  Progression : {percent}% (restaurée)",
         "skip_existing": "  Ignoré (aucun changement détecté) : {path}",
+        "skipped_count": "Livres inchangés ignorés : {count}",
         "checking_merged_folders": "Vérification des dossiers fusionnés...",
         "merged_folders_found": "  Trouvé {count} dossiers marqués comme fusionnés :",
         "cue_found": "  Feuille CUE trouvée : {count} pistes",

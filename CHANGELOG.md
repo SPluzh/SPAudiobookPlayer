@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.49]
+- **Scanner / Performance**: Accelerated unchanged library rescans by reusing saved content hashes, directory listings, and file attributes. Batched scan progress updates and summarized skipped books.
+
 ## [1.8.48]
 - Playback speed now changes in precise 0.05× steps from 0.50× to 3.00×, with per-book speed saved across restarts.
 

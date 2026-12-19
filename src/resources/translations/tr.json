@@ -388,6 +388,7 @@
         "cover_found": "  Kapak: {name}",
         "progress_restored": "  İlerleme: %{percent} (geri yüklendi)",
         "skip_existing": "  Atlandı (değişiklik tespit edilmedi): {path}",
+        "skipped_count": "Değişmeyen ve atlanan kitaplar: {count}",
         "checking_merged_folders": "Birleştirilmiş klasörler kontrol ediliyor...",
         "merged_folders_found": "  Birleştirilmiş olarak işaretlenen {count} klasör bulundu:",
         "cue_found": "  CUE sayfası bulundu: {count} parça",

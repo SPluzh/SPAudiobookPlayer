@@ -388,6 +388,7 @@
         "cover_found": "  Portada: {name}",
         "progress_restored": "  Progreso: {percent}% (restaurado)",
         "skip_existing": "  Omitido (sin cambios detectados): {path}",
+        "skipped_count": "Libros sin cambios omitidos: {count}",
         "checking_merged_folders": "Comprobando carpetas fusionadas...",
         "merged_folders_found": "  Encontradas {count} carpetas marcadas como fusionadas:",
         "cue_found": "  Hoja CUE encontrada: {count} pistas",

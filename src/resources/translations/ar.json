@@ -388,6 +388,7 @@
         "cover_found": "  الغلاف: {name}",
         "progress_restored": "  التقدم: {percent}% (تمت الاستعادة)",
         "skip_existing": "  تم التخطي (لم يتم اكتشاف تغييرات): {path}",
+        "skipped_count": "الكتب غير المتغيرة التي تم تخطيها: {count}",
         "checking_merged_folders": "جاري فحص المجلدات المدمجة...",
         "merged_folders_found": "  تم العثور على {count} مجلدات محددة كـ مدمجة:",
         "cue_found": "  تم العثور على ورقة CUE: {count} مسارات",

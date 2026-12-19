@@ -3,6 +3,8 @@ import os
 import io
 import shutil
 import tempfile
+import threading
+import time
 from pathlib import Path
 from functools import lru_cache
 from typing import Optional, Union
@@ -484,17 +486,51 @@ def format_size(size_bytes: int) -> str:
 
 class OutputCapture(io.StringIO):
     """Intercepts print output and sends it via signals"""
-    def __init__(self, signal):
-        """Initialize the capture with a Qt signal"""
+    def __init__(self, signal, interval: float = 0):
+        """Initialize the capture with an optional GUI batching interval in seconds."""
         super().__init__()
         self.signal = signal
         self._real_stdout = sys.__stdout__
-    
+        self._interval = interval
+        self._pending = []
+        self._lock = threading.Lock()
+        self._timer = None
+        self._last_emit = time.monotonic()
+
+    def _emit_pending(self):
+        if self._pending:
+            self.signal.emit("".join(self._pending))
+            self._pending.clear()
+            self._last_emit = time.monotonic()
+
+    def flush_pending(self):
+        """Send remaining messages before the worker reports completion."""
+        with self._lock:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            self._emit_pending()
+
+    def _buffer_text(self, text):
+        with self._lock:
+            self._pending.append(text)
+            if self._timer is None:
+                delay = self._interval - (time.monotonic() - self._last_emit)
+                if delay <= 0:
+                    self._emit_pending()
+                else:
+                    self._timer = threading.Timer(delay, self.flush_pending)
+                    self._timer.daemon = True
+                    self._timer.start()
+
     def write(self, text):
         """Write text to the signal and original stdout"""
         if text:
             # Send to signal
-            self.signal.emit(text)
+            if self._interval:
+                self._buffer_text(text)
+            else:
+                self.signal.emit(text)
             # Duplicate to real stdout for debugging
             if self._real_stdout:
                 try:

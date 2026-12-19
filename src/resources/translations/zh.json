@@ -388,6 +388,7 @@
         "cover_found": "  封面：{name}",
         "progress_restored": "  进度：{percent}% (已恢复)",
         "skip_existing": "  跳过 (未检测到更改)：{path}",
+        "skipped_count": "已跳过未更改的书籍：{count}",
         "checking_merged_folders": "正在检查合并的文件夹...",
         "merged_folders_found": "  找到 {count} 个标记为合并的文件夹：",
         "cue_found": "  找到 CUE 表：{count} 个轨道",

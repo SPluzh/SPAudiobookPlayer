@@ -102,7 +102,7 @@ def test_scanner_subtitle_auto_detection(mock_scanner, temp_dir):
     original_extract = mock_scanner._extract_metadata
     original_analyze = mock_scanner._analyze_file_fast
     
-    def mock_extract(directory, files):
+    def mock_extract(directory, files, cue_files=None):
         return {
             'author': 'Test Author',
             'title': 'Test Book',

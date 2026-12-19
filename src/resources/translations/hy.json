@@ -408,6 +408,7 @@
         "cover_found": "  Կազմ՝ {name}",
         "progress_restored": "  Առաջընթաց՝ {percent}% (վերականգնված է)",
         "skip_existing": "  Բաց թողնված (փոփոխություններ չեն հայտնաբերվել)՝ {path}",
+        "skipped_count": "Առանց փոփոխությունների բաց թողնված գրքեր՝ {count}",
         "checking_merged_folders": "Միավորված թղթապանակների ստուգում...",
         "merged_folders_found": "  Գտնվել է {count} միավորված թղթապանակ՝",
         "cue_found": "  Գտնվել է CUE թերթ՝ {count} ուղի",

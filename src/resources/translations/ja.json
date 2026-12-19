@@ -388,6 +388,7 @@
         "cover_found": "  カバー画像: {name}",
         "progress_restored": "  進捗: {percent}% (復元済み)",
         "skip_existing": "  スキップ（変更なし）: {path}",
+        "skipped_count": "変更のない本のスキップ数: {count}",
         "checking_merged_folders": "マージされたフォルダーをチェック中...",
         "merged_folders_found": "  マージ済みとしてマークされたフォルダーが {count} 個見つかりました:",
         "cue_found": "  CUEシートが見つかりました: {count} トラック",

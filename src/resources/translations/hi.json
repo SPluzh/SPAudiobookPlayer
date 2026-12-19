@@ -388,6 +388,7 @@
         "cover_found": "  कवर: {name}",
         "progress_restored": "  प्रगति: {percent}% (बहाल)",
         "skip_existing": "  छोड़ा गया (कोई बदलाव नहीं पाया गया): {path}",
+        "skipped_count": "बिना बदलाव वाली छोड़ी गई पुस्तकें: {count}",
         "checking_merged_folders": "मर्ज किए गए फ़ोल्डर्स की जाँच कर रहा है...",
         "merged_folders_found": "  मर्ज किए गए रूप में चिह्नित {count} फ़ोल्डर मिले:",
         "cue_found": "  CUE शीट मिली: {count} ट्रैक",

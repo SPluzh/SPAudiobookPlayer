@@ -406,6 +406,7 @@
         "cover_found": "  Sampul: {name}",
         "progress_restored": "  Progres: {percent}% (dipulihkan)",
         "skip_existing": "  Dilewati (tidak ada perubahan terdeteksi): {path}",
+        "skipped_count": "Buku tanpa perubahan yang dilewati: {count}",
         "checking_merged_folders": "Memeriksa folder yang digabung...",
         "merged_folders_found": "  Ditemukan {count} folder yang ditandai sebagai sudah digabung:",
         "cue_found": "  Ditemukan lembar CUE: {count} trek",

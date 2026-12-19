@@ -200,3 +200,39 @@ def test_library_scan_auto_close_setting_defaults_to_on_and_persists(
     assert not restored.auto_close_scan_checkbox.isChecked()
     if action == "scan":
         window.rescan_directory.assert_called_once_with(force_rescan=False)
+
+def test_batched_progress_uses_last_match(scan_dialog):
+    scan_dialog.append_log(
+        "\r10% | [1/10] First\r40% | [4/10] Fourth\nwarning\n\r90% | [9/10] Ninth"
+    )
+    assert scan_dialog.progress_bar.value() == 90
+    assert scan_dialog.progress_bar.text() == "90% (9/10)"
+    assert "warning" in scan_dialog.console.toPlainText()
+    assert "Ninth" in scan_dialog.console.toPlainText()
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_scanner_thread_flushes_multiple_roots_before_completion(qapp, monkeypatch, tmp_path, failed):
+    roots = [str(tmp_path / "first"), str(tmp_path / "second")]
+    visited = []
+    def scan(root, **kwargs):
+        visited.append(root)
+        print("\r10% | [1/10] Example", end="", flush=True)
+        print("\r100% | [10/10] Last book", end="", flush=True)
+        print("\nFinal diagnostic")
+        if failed and root == roots[-1]:
+            raise RuntimeError("Root failed")
+    fake = SimpleNamespace(scan_directory=scan, mark_missing_roots_unavailable=lambda paths: None)
+    monkeypatch.setattr("scanner.AudiobookScanner", lambda *args: fake)
+    monkeypatch.setattr(sys, "__stdout__", None)
+    thread = ScannerThread(roots)
+    messages = []
+    thread.progress.connect(messages.append)
+    thread.run()
+    assert visited == roots
+    assert thread.succeeded is not failed
+    log = "".join(messages)
+    assert log.count("Final diagnostic") == 2
+    assert log.count("100% | [10/10]") == 2
+    if failed:
+        assert "Root failed" in log
