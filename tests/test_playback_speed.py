@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from PyQt6.QtCore import QPoint, QPointF, Qt
-from PyQt6.QtGui import QWheelEvent
+from PyQt6.QtGui import QColor, QWheelEvent
 from PyQt6.QtWidgets import QApplication
 
 import bass_player as bp
@@ -200,6 +200,25 @@ def test_speed_labels_fit_in_player_and_menu(qapp, theme):
         menu.deleteLater()
     finally:
         micro.force_close()
+        widget.close()
+        qapp.setStyleSheet(original_style)
+
+
+def test_speed_slider_fills_the_track_to_the_left(qapp):
+    original_style = qapp.styleSheet()
+    accent, border = "#913cde", "#31404f"
+    widget = PlayerWidget()
+    try:
+        qapp.setStyleSheet(StyleManager.get_style(
+            StyleManager.get_theme_path("dark"), {"accent": accent, "border": border}
+        ))
+        widget.set_speed(35)
+        widget.show()
+        qapp.processEvents()
+        track = widget.speed_slider.grab().toImage()
+        assert track.pixelColor(track.width() // 4, track.height() // 2) == QColor(accent)
+        assert track.pixelColor(3 * track.width() // 4, track.height() // 2) == QColor(border)
+    finally:
         widget.close()
         qapp.setStyleSheet(original_style)
 
