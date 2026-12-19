@@ -37,7 +37,6 @@ class TestPhase3BBassPlayer:
         # Mono stream must not be altered by L+R averaging
         assert list(arr) == pytest.approx(original)
 
-    @pytest.mark.xfail(reason="Phase 3B #30: BassPlayer.set_speed clamps to 20 (2.0x) instead of 30 (3.0x)")
     def test_set_speed_allows_up_to_3x(self):
         player = BassPlayer.__new__(BassPlayer)
         player.chan = 0

@@ -724,8 +724,8 @@ class BassPlayer:
         self.apply_attributes()
 
     def set_speed(self, value: int):
-        """Set playback speed (5-20 where 10 is 1.0x)"""
-        self.speed_pos = max(5, min(20, value))
+        """Set playback speed (5-30 where 10 is 1.0x)"""
+        self.speed_pos = max(5, min(30, value))
         self.apply_attributes()
 
     def set_pitch(self, semitones: float):

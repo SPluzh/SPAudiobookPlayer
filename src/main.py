@@ -3013,7 +3013,7 @@ class AudiobookPlayerWindow(QMainWindow):
             self.micro_player.set_speed(value)
         if self.playback_controller.current_audiobook_id:
             self.db_manager.update_audiobook_speed(
-                self.playback_controller.current_audiobook_id, value / 10.0
+                self.playback_controller.current_audiobook_id, self.player.speed_pos / 10.0
             )
 
     def on_library_play_clicked(self, audiobook_path: str):
