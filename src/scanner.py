@@ -1927,13 +1927,33 @@ class AudiobookScanner:
             pass
         return None
     
+    def _find_priority_cover(self, directory: Path, images: Optional[List[Path]] = None) -> Optional[Path]:
+        """Find a configured cover name, using the directory listing if available."""
+        image_paths = set(images) if images is not None else None
+        for name in self.cover_names:
+            candidate = directory / name
+            if image_paths is not None:
+                # Path equality is case-insensitive on Windows. Keep the configured
+                # spelling to preserve existing cover paths and state hashes.
+                if candidate in image_paths:
+                    return candidate
+                if candidate.parent == directory and candidate.suffix.lower() in ('.jpg', '.jpeg', '.png', '.bmp', '.webp'):
+                    continue
+                # Custom names outside the scope of the image listing need a stat.
+            try:
+                if candidate.is_file():
+                    return candidate
+            except OSError:
+                continue
+        return None
+
     def _find_cover(self, directory, key, parent_cover_file=None, force_update=False, listing=None):
         """Find cover image (file or embedded) for the audiobook. Returns (original_path, cached_path)"""
         
         path_obj = Path(directory)
         
         # Case 0: Standalone file
-        if path_obj.is_file():
+        if listing is None and path_obj.is_file():
              # Try embedded only
              embedded = self._extract_cover_from_file(path_obj, key, force_update=force_update)
              return None, embedded
@@ -1975,19 +1995,14 @@ class AudiobookScanner:
                     return None
 
         # 1. Search in current directory (priority names)
-        for name in self.cover_names:
-            p = directory / name
-            try:
-                if p.is_file():
-                    cached = cache_file(str(p))
-                    return str(p), cached
-            except (PermissionError, OSError):
-                continue
+        priority_cover = self._find_priority_cover(path_obj, listing.images if listing else None)
+        if priority_cover is not None:
+            return str(priority_cover), cache_file(str(priority_cover))
         
         # 2. Search in current directory (any image)
         try:
             for f in directory.iterdir() if listing is None else listing.images:
-                if f.is_file() and f.suffix.lower() in {'.jpg', '.jpeg', '.png', '.bmp', '.webp'}:
+                if listing is not None or (f.is_file() and f.suffix.lower() in {'.jpg', '.jpeg', '.png', '.bmp', '.webp'}):
                      cached = cache_file(str(f))
                      return str(f), cached
         except (PermissionError, OSError):
@@ -2505,21 +2520,19 @@ class AudiobookScanner:
     def _find_cover_file_only(self, directory, images=None):
         """Find cover image file in the specified directory only (no recursion or embedding)"""
         path_obj = Path(directory)
-        if not path_obj.exists() or path_obj.is_file():
+        if images is None and (not path_obj.exists() or path_obj.is_file()):
             return None
             
         # 1. Search in directory (priority names)
-        for name in self.cover_names:
-            p = path_obj / name
-            try:
-                if p.is_file():
-                    return str(p)
-            except (PermissionError, OSError):
-                continue
+        priority_cover = self._find_priority_cover(path_obj, images)
+        if priority_cover is not None:
+            return str(priority_cover)
                 
         # 2. Search in directory (any image)
+        if images is not None:
+            return str(min(images)) if images else None
         try:
-            for f in sorted(path_obj.iterdir() if images is None else images):
+            for f in sorted(path_obj.iterdir()):
                 if f.is_file() and f.suffix.lower() in {'.jpg', '.jpeg', '.png', '.bmp', '.webp'}:
                     return str(f)
         except (PermissionError, OSError):

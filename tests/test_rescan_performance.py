@@ -26,6 +26,93 @@ def database_snapshot(db_path):
         }
 
 
+def test_cover_lookups_reuse_listed_images(mock_scanner, temp_dir, monkeypatch):
+    from scanner import DirectoryFiles
+
+    folder = temp_dir / "Book"
+    folder.mkdir()
+    priority = folder / ("COVER.PNG" if os.name == "nt" else "cover.png")
+    fallback = folder / "a.png"
+    for path in (priority, fallback):
+        image = QImage(32, 32, QImage.Format.Format_RGB32)
+        image.fill(QColor("red"))
+        assert image.save(str(path))
+
+    listing = DirectoryFiles()
+    listing.images = [fallback, priority]
+    expected = str(folder / "cover.png")
+    assert mock_scanner._find_cover_file_only(folder) == expected
+
+    original_is_file = Path.is_file
+    original_exists = Path.exists
+    checked = []
+
+    def track_is_file(path):
+        if path == folder or path.parent == folder:
+            checked.append(("is_file", path))
+        return original_is_file(path)
+
+    def track_exists(path):
+        if path == folder or path.parent == folder:
+            checked.append(("exists", path))
+        return original_exists(path)
+
+    monkeypatch.setattr(Path, "is_file", track_is_file)
+    monkeypatch.setattr(Path, "exists", track_exists)
+    assert mock_scanner._find_cover_file_only(folder, listing.images) == expected
+    assert checked == []
+    original, cached = mock_scanner._find_cover(folder, "Book", listing=listing)
+    assert original == expected
+    assert cached
+    assert checked == [("exists", Path(expected))]
+
+    checked.clear()
+    mock_scanner.cover_names = ["missing.jpg"]
+    assert mock_scanner._find_cover_file_only(folder, listing.images) == str(fallback)
+    assert mock_scanner._find_cover_file_only(folder, []) is None
+    assert checked == []
+    original, cached = mock_scanner._find_cover(folder, "Fallback", listing=listing)
+    assert original == str(fallback)
+    assert cached
+    assert checked == [("exists", fallback)]
+
+
+def test_unchanged_playlist_reuses_parent_cover_listing(mock_scanner, temp_dir, monkeypatch):
+    root = temp_dir / "Library"
+    parent = root / "Series"
+    folder = parent / "Book"
+    make_audio(folder / "track.wav", 1)
+    (folder / "playlist.m3u").write_text("track.wav\n", encoding="utf-8")
+    cover = parent / "cover.png"
+    image = QImage(32, 32, QImage.Format.Format_RGB32)
+    image.fill(QColor("red"))
+    assert image.save(str(cover))
+    mock_scanner.inherit_parent_cover = True
+    mock_scanner.scan_directory(root)
+    before = database_snapshot(mock_scanner.db_file)
+
+    checks = []
+    original_is_file = Path.is_file
+    original_exists = Path.exists
+
+    def track_is_file(path):
+        if path.parent == parent and path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            checks.append(path)
+        return original_is_file(path)
+
+    def track_exists(path):
+        if path.parent == parent and path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            checks.append(path)
+        return original_exists(path)
+
+    monkeypatch.setattr(Path, "is_file", track_is_file)
+    monkeypatch.setattr(Path, "exists", track_exists)
+    mock_scanner.scan_directory(root)
+    assert mock_scanner._skipped_books == 1
+    assert checks == []
+    assert database_snapshot(mock_scanner.db_file) == before
+
+
 def test_unchanged_books_reuse_hashes_and_directory_listing(mock_scanner, temp_dir, monkeypatch):
     root = temp_dir / "library"
     folder = root / "Folder book"

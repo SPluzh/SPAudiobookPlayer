@@ -493,15 +493,24 @@ class OutputCapture(io.StringIO):
         self._real_stdout = sys.__stdout__
         self._interval = interval
         self._pending = []
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._emitting = False
         self._timer = None
         self._last_emit = time.monotonic()
 
     def _emit_pending(self):
-        if self._pending:
-            self.signal.emit("".join(self._pending))
-            self._pending.clear()
-            self._last_emit = time.monotonic()
+        if self._emitting:
+            return
+        self._emitting = True
+        try:
+            while self._pending and self._timer is None:
+                text = "".join(self._pending)
+                self._pending.clear()
+                self._last_emit = time.monotonic()
+                # Finish delivering this batch before sending any reentrant writes.
+                self.signal.emit(text)
+        finally:
+            self._emitting = False
 
     def flush_pending(self):
         """Send remaining messages before the worker reports completion."""

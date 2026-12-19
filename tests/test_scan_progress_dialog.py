@@ -211,6 +211,25 @@ def test_batched_progress_uses_last_match(scan_dialog):
     assert "Ninth" in scan_dialog.console.toPlainText()
 
 
+def test_batched_carriage_returns_only_insert_final_updates(scan_dialog):
+    scan_dialog.append_log("opening\nprevious")
+    changes = []
+    scan_dialog.console.document().contentsChange.connect(lambda *args: changes.append(args))
+    scan_dialog.append_log(
+        " continuation\r10% | [1/10] First\r20% | [2/10] Second\n"
+        "warning\n\r30% | [3/10] Third\r40% | [4/10] Fourth"
+    )
+    assert scan_dialog.console.toPlainText() == (
+        "opening\n20% | [2/10] Second\nwarning\n40% | [4/10] Fourth"
+    )
+    assert len(changes) <= 2
+    scan_dialog.append_log("\r" + " " * 90 + "\r")
+    scan_dialog.append_log("final diagnostic\n")
+    assert scan_dialog.console.toPlainText() == (
+        "opening\n20% | [2/10] Second\nwarning\nfinal diagnostic\n"
+    )
+
+
 @pytest.mark.parametrize("failed", [False, True])
 def test_scanner_thread_flushes_multiple_roots_before_completion(qapp, monkeypatch, tmp_path, failed):
     roots = [str(tmp_path / "first"), str(tmp_path / "second")]

@@ -1,4 +1,5 @@
 import pytest
+from threading import Thread
 from utils import format_duration, format_time, format_time_short, format_size
 
 # Mocking trf for testing purposes since it depends on translations
@@ -22,6 +23,35 @@ def mock_trf(monkeypatch):
         return key
 
     monkeypatch.setattr(utils, "trf", mock_return)
+
+
+def test_output_capture_allows_reentrant_direct_connection(monkeypatch):
+    from PyQt6.QtCore import QObject, Qt, pyqtSignal
+
+    class Emitter(QObject):
+        message = pyqtSignal(str)
+
+    emitter = Emitter()
+    capture = utils.OutputCapture(emitter.message, interval=60)
+    monkeypatch.setattr(capture, "_real_stdout", None)
+    messages = []
+
+    def write_back(text):
+        if text == "first":
+            print("second", end="", file=capture)
+            capture.flush_pending()
+
+    emitter.message.connect(write_back, Qt.ConnectionType.DirectConnection)
+    emitter.message.connect(messages.append, Qt.ConnectionType.DirectConnection)
+    capture.write("first")
+    worker = Thread(target=capture.flush_pending, daemon=True)
+    worker.start()
+    worker.join(timeout=2)
+    assert not worker.is_alive(), "Direct connection blocked while writing back to capture"
+    assert messages == ["first", "second"]
+    capture.flush_pending()
+    assert messages == ["first", "second"]
+
 
 class TestFormatDuration:
     def test_zero(self):

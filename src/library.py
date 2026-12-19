@@ -530,21 +530,19 @@ class ScanProgressDialog(QDialog):
                 self._status_key = "scanner.processing_books"
                 self.status_label.setText(tr(self._status_key))
 
-        # Handle \r (carriage return) by overwriting the current line
+        # Keep only the final carriage-return update on each line.
         if "\r" in text:
-            parts = text.split("\r")
-            for i, part in enumerate(parts):
-                if i > 0:  # Part after \r
-                    # Select current block/line and remove it
-                    cursor.movePosition(
-                        QTextCursor.MoveOperation.StartOfBlock,
-                        QTextCursor.MoveMode.KeepAnchor,
-                    )
-                    cursor.removeSelectedText()
+            lines = text.split("\n")
+            if "\r" in lines[0]:
+                # The first update replaces the unfinished line from the previous batch.
+                cursor.movePosition(
+                    QTextCursor.MoveOperation.StartOfBlock,
+                    QTextCursor.MoveMode.KeepAnchor,
+                )
+                cursor.removeSelectedText()
+            text = "\n".join(line.rsplit("\r", 1)[-1] for line in lines)
 
-                cursor.insertText(part)
-        else:
-            cursor.insertText(text)
+        cursor.insertText(text)
 
         self.console.setTextCursor(cursor)
         # Auto-scroll to bottom
