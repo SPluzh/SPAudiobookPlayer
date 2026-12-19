@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.48]
+- Playback speed now changes in precise 0.05× steps from 0.50× to 3.00×, with per-book speed saved across restarts.
+
 ## [1.8.47]
 - Simplified the scan window. The log starts collapsed, and the window keeps the same width when you open it.
 - The window closes automatically after a successful scan by default. You can turn this off in Scan Settings. If a scan fails, the window stays open so you can check the log.
