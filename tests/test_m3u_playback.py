@@ -72,7 +72,8 @@ def test_playback_controller_url_handling(tmp_path):
     player_mock.initialized = True
     player_mock.is_playing.return_value = False
     player_mock.get_duration.return_value = 150.0
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     
     controller = PlaybackController(player_mock, db)
     controller.library_root = Path(tmp_path)
@@ -132,7 +133,8 @@ def test_playback_controller_callbacks(tmp_path):
     player_mock.is_playing.return_value = False
     player_mock.get_position.return_value = 0.0
     player_mock.get_duration.return_value = 0.0
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
 
     
     controller = PlaybackController(player_mock, db)
@@ -196,7 +198,8 @@ def test_playback_controller_restore_paused_flag(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.is_playing.return_value = False
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     
     controller = PlaybackController(player_mock, db)
     controller.load_audiobook('playlist.m3u')

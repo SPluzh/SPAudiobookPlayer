@@ -7,10 +7,11 @@ from PyQt6.QtWidgets import (
     QFrame, QGridLayout, QStyle, QStyleOptionSlider, QStyleOptionProgressBar,
     QSplitter, QMenu, QWidgetAction, QSystemTrayIcon
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QRect, QRectF, QTimer, pyqtProperty
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QRect, QRectF, QTimer, pyqtProperty, QSignalBlocker, QEvent
 from PyQt6.QtGui import QPainter, QPen, QColor, QBrush, QPaintEvent, QIcon, QAction
+from PyQt6 import sip
 
-from bass_player import BassPlayer
+from bass_player import BassPlayer, SPEED_MIN, SPEED_NORMAL, SPEED_MAX, speed_to_multiplier, multiplier_to_speed
 from database import DatabaseManager
 from translations import tr, trf
 from subtitle_panel import SubtitlePanel
@@ -132,8 +133,9 @@ class PlaybackController:
         else:
             self._emit_status("")
         
-        # Restore saved playback speed
-        self.player.set_speed(int(saved_speed * 10))
+        # Release the old stream before storing the new book's speed.
+        self.player.unload()
+        self.player.set_speed(multiplier_to_speed(saved_speed))
         
         # Initialize with the last played (or first) file
         if self.files_list:
@@ -223,7 +225,7 @@ class PlaybackController:
                 if self.listening_tracker:
                     self.listening_tracker.start_session(
                         self.current_audiobook_id,
-                        self.player.speed_pos / 10.0
+                        self.player.effective_speed
                     )
                 
                 return True
@@ -285,7 +287,7 @@ class PlaybackController:
         if audiobook_id:
             self.db.update_last_updated(audiobook_id)
         if self.listening_tracker and audiobook_id:
-            self.listening_tracker.start_session(audiobook_id, self.player.speed_pos / 10.0)
+            self.listening_tracker.start_session(audiobook_id, self.player.effective_speed)
 
         # Seek to saved position or start offset
         start_offset = file_info.get('start_offset', 0)
@@ -593,7 +595,7 @@ class PlaybackController:
             position = start_offset + max(0.0, chapter_duration)
         else:
             position = max(start_offset, self.player.get_position())
-        speed = self.player.speed_pos / 10.0
+        speed = self.player.speed
         listened_duration = self.get_current_position()
         progress_percent = self.get_progress_percent()
         
@@ -737,6 +739,48 @@ class ClickableSlider(QSlider):
         val = self.minimum() + (pos_x / available_width) * range_val
         
         return int(max(self.minimum(), min(self.maximum(), val)))
+
+
+class SpeedSlider(ClickableSlider):
+    """Advance one speed position per full wheel detent."""
+
+    def __init__(self, orientation=Qt.Orientation.Horizontal):
+        super().__init__(orientation)
+        self._wheel_delta = 0
+        self.setRange(SPEED_MIN, SPEED_MAX)
+        self.setSingleStep(1)
+        self.setValue(SPEED_NORMAL)
+
+    def wheelEvent(self, event):
+        delta = event.angleDelta().y()
+        if self._wheel_delta * delta < 0:
+            self._wheel_delta = 0
+        self._wheel_delta += delta
+        steps = int(self._wheel_delta / 120)
+        self._wheel_delta -= steps * 120
+        if steps:
+            self.setValue(self.value() + steps)
+        event.accept()
+
+
+class SpeedLabel(QLabel):
+    """Reserve enough space for the translated text of every speed."""
+
+    def set_speed(self, position: int):
+        self.setText(trf("formats.speed", value=speed_to_multiplier(position)))
+        self._resize_for_speed()
+
+    def _resize_for_speed(self):
+        metrics = self.fontMetrics()
+        width = max(metrics.horizontalAdvance(trf("formats.speed", value=speed_to_multiplier(p)))
+                    for p in range(SPEED_MIN, SPEED_MAX + 1))
+        padding = self.sizeHint().width() - metrics.horizontalAdvance(self.text())
+        self.setMinimumWidth(width + max(0, padding))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._resize_for_speed()
 
 
 class TimerButton(QPushButton):
@@ -1284,13 +1328,13 @@ class PlayerWidget(QWidget):
         sliders_row.addStretch()
         
         # Speed
-        self.speed_label = QLabel(trf("formats.speed", value=1.0))
-        self.speed_label.setFixedWidth(35)
+        self.speed_label = SpeedLabel()
+        self.speed_label.setObjectName("speedLabel")
+        self.speed_label.set_speed(SPEED_NORMAL)
         sliders_row.addWidget(self.speed_label)
         
-        self.speed_slider = QSlider(Qt.Orientation.Horizontal)
-        self.speed_slider.setRange(5, 30)
-        self.speed_slider.setValue(10)
+        self.speed_slider = SpeedSlider()
+        self.speed_slider.setObjectName("speedSlider")
         self.speed_slider.setMinimumWidth(100)
         self.speed_slider.setToolTip(tr("player.speed"))
         self.speed_slider.valueChanged.connect(self.on_speed_changed)
@@ -1482,7 +1526,7 @@ class PlayerWidget(QWidget):
         self.volume_changed.emit(value)
     
     def on_speed_changed(self, value: int):
-        self.speed_label.setText(trf("formats.speed", value=value/10))
+        self.speed_label.set_speed(value)
         self.speed_changed.emit(value)
     
     def on_position_pressed(self):
@@ -1568,6 +1612,8 @@ class PlayerWidget(QWidget):
     def update_file_progress(self, position: float, duration: float, speed: float = 1.0):
         self.current_file_duration = duration
         self.current_speed = speed
+        if self.seek_tooltip.isVisible():
+            self._update_seek_tooltip(self.position_slider.value())
         if not self.slider_dragging:
             display_pos = position / speed if speed > 0 else position
             if duration >= 3600:
@@ -1956,8 +2002,12 @@ class PlayerWidget(QWidget):
                 item.setFont(font)
     
     def set_speed(self, value: int):
-        self.speed_slider.setValue(value)
-        self.speed_label.setText(trf("formats.speed", value=value/10))
+        with QSignalBlocker(self.speed_slider):
+            self.speed_slider.setValue(value)
+        self.speed_label.set_speed(self.speed_slider.value())
+
+    def set_speed_available(self, enabled: bool):
+        self.speed_slider.setEnabled(enabled)
     
     def set_volume(self, value: int):
         self.volume_slider.setValue(value)
@@ -2016,8 +2066,7 @@ class PlayerWidget(QWidget):
         self.speed_slider.setToolTip(tr("player.speed"))
         
         # Update dynamic labels
-        speed_value = self.speed_slider.value() / 10
-        self.speed_label.setText(trf("formats.speed", value=speed_value))
+        self.speed_label.set_speed(self.speed_slider.value())
         self.volume_label.setText(trf("formats.percent", value=self.volume_slider.value()))
         
         # Control Buttons Tooltips
@@ -2315,7 +2364,9 @@ class MicroPlayerWidget(QWidget):
         self._always_on_top = True
         self._minimize_to_tray = False
         self._opacity = 1.0
-        self._speed_pos = 10
+        self._speed_pos = SPEED_NORMAL
+        self._speed_available = True
+        self._menu_speed_slider = None
         self._book_title = ""
         self._dragging = False
         self._drag_offset = QPoint()
@@ -2479,7 +2530,18 @@ class MicroPlayerWidget(QWidget):
         self.setWindowOpacity(clamped)
 
     def set_speed(self, value: int):
-        self._speed_pos = max(5, min(30, int(value)))
+        self._speed_pos = max(SPEED_MIN, min(SPEED_MAX, int(value)))
+        slider = self._menu_speed_slider
+        if slider is not None and not sip.isdeleted(slider):
+            with QSignalBlocker(slider):
+                slider.setValue(self._speed_pos)
+            slider.parentWidget().findChild(SpeedLabel).set_speed(self._speed_pos)
+
+    def set_speed_available(self, enabled: bool):
+        self._speed_available = enabled
+        slider = self._menu_speed_slider
+        if slider is not None and not sip.isdeleted(slider):
+            slider.setEnabled(enabled)
 
     def position_safely(self, saved_pos: Optional[QPoint]):
         screens = QApplication.screens()
@@ -2504,6 +2566,7 @@ class MicroPlayerWidget(QWidget):
         self.play_btn.setToolTip(
             tr("player.pause") if self._is_playing else tr("player.play")
         )
+        self.set_speed(self._speed_pos)
 
     def force_close(self):
         """Close the widget bypassing external-close interception (used by main window)."""
@@ -2610,6 +2673,7 @@ class MicroPlayerWidget(QWidget):
         step: int,
         formatter,
         on_changed,
+        is_speed: bool = False,
     ):
         """Create a QWidgetAction row with title, horizontal slider, and live value label."""
         row_widget = QWidget(menu)
@@ -2623,7 +2687,7 @@ class MicroPlayerWidget(QWidget):
         title_label.setMinimumWidth(85)
         layout.addWidget(title_label)
 
-        slider = ClickableSlider(Qt.Orientation.Horizontal)
+        slider = SpeedSlider() if is_speed else ClickableSlider(Qt.Orientation.Horizontal)
         slider.setParent(row_widget)
         slider.setObjectName("microMenuSlider")
         slider.setRange(minimum, maximum)
@@ -2633,9 +2697,12 @@ class MicroPlayerWidget(QWidget):
         slider.setFixedWidth(90)
         layout.addWidget(slider)
 
-        val_label = QLabel(formatter(value), row_widget)
+        val_label = SpeedLabel(formatter(value), row_widget) if is_speed else QLabel(formatter(value), row_widget)
         val_label.setObjectName("microMenuSliderValue")
-        val_label.setFixedWidth(40)
+        if is_speed:
+            val_label.set_speed(value)
+        else:
+            val_label.setFixedWidth(40)
         val_label.setAlignment(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         )
@@ -2675,13 +2742,15 @@ class MicroPlayerWidget(QWidget):
         _, self._menu_speed_slider = self._create_menu_slider_action(
             menu=menu,
             title=tr("player.speed"),
-            minimum=5,
-            maximum=30,
+            minimum=SPEED_MIN,
+            maximum=SPEED_MAX,
             value=self._speed_pos,
             step=1,
-            formatter=lambda v: trf("formats.speed", value=v / 10.0),
+            formatter=lambda v: trf("formats.speed", value=speed_to_multiplier(v)),
             on_changed=self._on_speed_action,
+            is_speed=True,
         )
+        self._menu_speed_slider.setEnabled(self._speed_available)
 
         opacity_pct = max(30, min(100, int(round(self._opacity * 100))))
         _, self._menu_opacity_slider = self._create_menu_slider_action(
@@ -2720,7 +2789,11 @@ class MicroPlayerWidget(QWidget):
         return menu
 
     def contextMenuEvent(self, event):
-        self.build_context_menu().exec(event.globalPos())
+        menu = self.build_context_menu()
+        try:
+            menu.exec(event.globalPos())
+        finally:
+            menu.deleteLater()
 
     def _on_speed_action(self, value: int):
         self.set_speed(value)

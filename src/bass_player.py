@@ -1,9 +1,32 @@
 import os
 import ctypes
+import math
 import subprocess
 import tempfile
 from ctypes import c_float, c_int, c_void_p, c_bool
 from PyQt6.QtCore import QThread, pyqtSignal
+
+SPEED_SCALE = 20
+SPEED_MIN = 10
+SPEED_NORMAL = 20
+SPEED_MAX = 60
+
+
+def speed_to_multiplier(position: int) -> float:
+    """Convert a speed slider position to a playback multiplier."""
+    return position / SPEED_SCALE
+
+
+def multiplier_to_speed(value: object) -> int:
+    """Normalize a stored playback multiplier to the nearest valid position."""
+    try:
+        multiplier = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return SPEED_NORMAL
+    if not math.isfinite(multiplier):
+        return SPEED_NORMAL
+    multiplier = max(speed_to_multiplier(SPEED_MIN), min(speed_to_multiplier(SPEED_MAX), multiplier))
+    return round(multiplier * SPEED_SCALE)
 
 # BASS constants
 BASS_STREAM_DECODE = 0x200000
@@ -201,9 +224,11 @@ class BassPlayer:
         self.chan = 0
         self.chan0 = 0
         self.vol_pos = 100
-        self.speed_pos = 10
+        self.speed_pos = SPEED_NORMAL
+        self._applied_speed_pos = SPEED_NORMAL
         self.initialized = False
         self.has_fx = bass_fx is not None
+        self._chan_has_fx = False
         self.current_file = ""
         self.deesser_handle = 0
         self.deesser_enabled = False
@@ -440,9 +465,12 @@ class BassPlayer:
         if self.chan0 == 0:
             return False
 
+        self._chan_has_fx = False
+        self._applied_speed_pos = SPEED_NORMAL
         if self.has_fx:
             flags_fx = BASS_STREAM_PRESCAN | BASS_FX_FREESOURCE | BASS_SAMPLE_FLOAT
             self.chan = bass_fx.BASS_FX_TempoCreate(self.chan0, flags_fx)
+            self._chan_has_fx = bool(self.chan)
 
         if self.chan == 0:
             bass.BASS_StreamFree(self.chan0)
@@ -451,7 +479,7 @@ class BassPlayer:
             if self.temp_file:
                  target_bytes = self.temp_file.encode('utf-16le') + b'\x00\x00'
             self.chan = bass.BASS_StreamCreateFile(False, target_bytes, 0, 0, BASS_UNICODE | BASS_SAMPLE_FLOAT)
-            self.has_fx = False
+            self.chan0 = 0
 
         if self.chan != 0:
             self.current_file = filepath
@@ -464,6 +492,7 @@ class BassPlayer:
                     self.chan, BASS_SYNC_END, 0, self._sync_callback_ref, None
                 )
                 
+            self._apply_tempo(self.speed_pos)
             self.apply_attributes()
             return True
         return False
@@ -528,16 +557,19 @@ class BassPlayer:
 
         self.chan0 = chan0
 
+        self._chan_has_fx = False
+        self._applied_speed_pos = SPEED_NORMAL
         if self.has_fx:
             flags_fx = BASS_STREAM_PRESCAN | BASS_FX_FREESOURCE | BASS_SAMPLE_FLOAT
             self.chan = bass_fx.BASS_FX_TempoCreate(self.chan0, flags_fx)
+            self._chan_has_fx = bool(self.chan)
 
         if self.chan == 0:
             # FX creation failed — use the raw stream directly
             bass.BASS_StreamFree(self.chan0)
             url_bytes = self._pending_url.encode('utf-8') + b'\x00'
             self.chan = bass.BASS_StreamCreateURL(url_bytes, 0, BASS_SAMPLE_FLOAT, None, None)
-            self.has_fx = False
+            self.chan0 = 0
 
         if self.chan != 0:
             self.current_file = self._pending_url
@@ -546,6 +578,7 @@ class BassPlayer:
                 self._sync_handle = bass.BASS_ChannelSetSync(
                     self.chan, BASS_SYNC_END, 0, self._sync_callback_ref, None
                 )
+            self._apply_tempo(self.speed_pos)
             self.apply_attributes()
             if self._on_url_ready_cb:
                 self._on_url_ready_cb()
@@ -588,6 +621,7 @@ class BassPlayer:
 
     def unload(self):
         """Stop playback and free the current stream and temporary files"""
+        self._invalidate_pending_url_load()
         if self.chan != 0:
             # Remove VST before freeing stream
             if self.noise_suppression_handle != 0 and self.has_vst:
@@ -723,10 +757,42 @@ class BassPlayer:
         self.vol_pos = max(0, min(100, value))
         self.apply_attributes()
 
-    def set_speed(self, value: int):
-        """Set playback speed (5-30 where 10 is 1.0x)"""
-        self.speed_pos = max(5, min(30, value))
-        self.apply_attributes()
+    @property
+    def speed(self) -> float:
+        """Preferred playback multiplier, including when FX is unavailable."""
+        return speed_to_multiplier(self.speed_pos)
+
+    @property
+    def speed_available(self) -> bool:
+        """Allow a deferred selection before a stream is loaded."""
+        return not self.chan or self._chan_has_fx
+
+    @property
+    def effective_speed(self) -> float:
+        """Multiplier actually applied to the current audio stream."""
+        if not self.chan:
+            return self.speed
+        if not self.speed_available:
+            return 1.0
+        return speed_to_multiplier(self._applied_speed_pos)
+
+    def _apply_tempo(self, position: int) -> bool:
+        if not self.chan or not self.speed_available:
+            return False
+        tempo_percent = (position - SPEED_NORMAL) * (100 / SPEED_SCALE)
+        if not bass.BASS_ChannelSetAttribute(self.chan, BASS_ATTRIB_TEMPO, c_float(tempo_percent)):
+            print(f"BASS failed to set playback tempo to {tempo_percent}%: {bass.BASS_ErrorGetCode()}")
+            return False
+        self._applied_speed_pos = position
+        return True
+
+    def set_speed(self, value: int) -> bool:
+        """Set playback speed and report whether the selection was accepted."""
+        position = max(SPEED_MIN, min(SPEED_MAX, int(value)))
+        if self.chan and not self._apply_tempo(position):
+            return False
+        self.speed_pos = position
+        return True
 
     def set_pitch(self, semitones: float):
         """Set pitch in semitones (e.g. -12 to +12)"""
@@ -895,10 +961,7 @@ class BassPlayer:
             effective_volume *= self.volume_boost_level
         bass.BASS_ChannelSetAttribute(self.chan, BASS_ATTRIB_VOL, c_float(effective_volume))
         
-        if self.has_fx:
-            tempo_percent = (self.speed_pos * 10) - 100.0
-            bass.BASS_ChannelSetAttribute(self.chan, BASS_ATTRIB_TEMPO, c_float(tempo_percent))
-            
+        if self.speed_available:
             pitch_val = self.pitch_pos if self.pitch_enabled else 0.0
             bass.BASS_ChannelSetAttribute(self.chan, BASS_ATTRIB_TEMPO_PITCH, c_float(pitch_val))
         # Always reapply effects when attributes are reapplied (e.g. on new track)

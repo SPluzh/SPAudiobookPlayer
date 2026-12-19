@@ -180,7 +180,7 @@ class AboutDialog(QDialog):
                     ("[ / ]", f"{tr('hotkeys.prev_file', 'Previous File')} / {tr('hotkeys.next_file', 'Next File')}"),
                     ("← / →", f"{tr('hotkeys.seek_backward', 'Rewind 10s')} / {tr('hotkeys.seek_forward', 'Forward 10s')}"),
                     (f"{tr('hotkeys.keys.shift', 'Shift')} + ← / →", f"{tr('hotkeys.seek_backward_60', 'Rewind 60s')} / {tr('hotkeys.seek_forward_60', 'Forward 60s')}"),
-                    ("↑ / ↓", f"{tr('hotkeys.speed_up', 'Playback Speed (±0.1x)')} / {tr('hotkeys.speed_down', 'Playback Speed (±0.1x)')}"),
+                    ("↑ / ↓", f"{tr('hotkeys.speed_up', 'Playback Speed (±0.05x)')} / {tr('hotkeys.speed_down', 'Playback Speed (±0.05x)')}"),
                     (f"{tr('hotkeys.keys.shift', 'Shift')} + ↑ / ↓", f"{tr('hotkeys.volume_up', 'Volume (±5%)')} / {tr('hotkeys.volume_down', 'Volume (±5%)')}"),
                 ]
             ),

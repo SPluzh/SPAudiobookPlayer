@@ -44,7 +44,8 @@ def test_playback_controller_rewind_respects_chapter_start_offset(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.chan = 1
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     # Simulate current playback position is 305s (5 seconds into Chapter 2)
     player_mock.get_position.return_value = 305.0
     player_mock.get_duration.return_value = 1000.0
@@ -71,7 +72,8 @@ def test_playback_controller_rewind_respects_chapter_duration(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.chan = 1
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     # Current pos is 490s in Chapter 2 (starts at 300, duration 200 -> end is 500)
     player_mock.get_position.return_value = 490.0
     player_mock.get_duration.return_value = 1000.0
@@ -97,7 +99,8 @@ def test_playback_controller_rewind_standard_file(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.chan = 1
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     player_mock.get_position.return_value = 5.0
     player_mock.get_duration.return_value = 300.0
 
@@ -131,7 +134,8 @@ def test_load_audiobook_repairs_corrupted_saved_position(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.load.return_value = True
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
 
     controller = PlaybackController(player_mock, db)
     controller.library_root = tmp_path
@@ -150,7 +154,8 @@ def test_save_current_progress_clamps_to_start_offset(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.chan = 1
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     # Simulate an edge case where player position somehow reports 250.0 (less than 300.0)
     player_mock.get_position.return_value = 250.0
 

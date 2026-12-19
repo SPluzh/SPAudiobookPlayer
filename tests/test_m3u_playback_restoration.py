@@ -33,7 +33,8 @@ def test_save_current_progress_blocked_during_async_load(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.get_position.return_value = 50.0
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     
     controller = PlaybackController(player_mock, db)
     controller.load_audiobook('playlist.m3u')
@@ -66,7 +67,8 @@ def test_load_same_audiobook_does_not_save_progress(tmp_path):
     player_mock = MagicMock()
     player_mock.initialized = True
     player_mock.get_position.return_value = 50.0
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     
     controller = PlaybackController(player_mock, db)
     
@@ -137,7 +139,8 @@ def test_async_load_seeks_before_playback_and_clearing_url_loading(tmp_path):
     player_mock.initialized = True
     player_mock.get_position.return_value = 0.0 # initially at 0
     player_mock.set_position.return_value = False # seek fails initially (buffering)
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     
     controller = PlaybackController(player_mock, db)
     
@@ -195,7 +198,8 @@ def test_async_load_plays_after_seek_succeeds(tmp_path):
     player_mock.initialized = True
     player_mock.get_position.return_value = 0.0
     player_mock.set_position.return_value = False
-    player_mock.speed_pos = 10
+    player_mock.speed_pos = 20
+    player_mock.speed = player_mock.effective_speed = 1.0
     
     controller = PlaybackController(player_mock, db)
     controller.load_audiobook('playlist.m3u')

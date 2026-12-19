@@ -166,7 +166,7 @@ class TestMicroPlayerWidget:
         opacity_hits = []
         micro_widget.speed_changed.connect(lambda val: speed_hits.append(val))
         micro_widget.opacity_changed.connect(lambda val: opacity_hits.append(val))
-        micro_widget.set_speed(12)
+        micro_widget.set_speed(24)
         micro_widget.set_opacity_level(0.85)
 
         menu = micro_widget.build_context_menu()
@@ -176,12 +176,12 @@ class TestMicroPlayerWidget:
         for act in menu.actions():
             if not act.isSeparator() and not act.isCheckable() and act.text():
                 assert not act.icon().isNull()
-        assert micro_widget._menu_speed_slider.value() == 12
+        assert micro_widget._menu_speed_slider.value() == 24
         assert micro_widget._menu_opacity_slider.value() == 85
 
-        micro_widget._menu_speed_slider.setValue(16)
-        assert speed_hits == [16]
-        assert micro_widget._speed_pos == 16
+        micro_widget._menu_speed_slider.setValue(32)
+        assert speed_hits == [32]
+        assert micro_widget._speed_pos == 32
 
         micro_widget._menu_opacity_slider.setValue(60)
         assert len(opacity_hits) == 1
@@ -371,7 +371,8 @@ class TestMicroTrayLifecycle:
 
         win.player = MagicMock()
         win.player.is_playing.return_value = False
-        win.player.speed_pos = 10
+        win.player.speed_pos = 20
+        win.player.speed = win.player.effective_speed = 1.0
         win.playback_controller = MagicMock()
         win.playback_controller.current_audiobook_path = "Book/Chapter1.mp3"
         win.playback_controller.current_audiobook_id = None
@@ -488,7 +489,8 @@ class TestMicroTrayLifecycle:
         win.drop_overlay.isVisible.return_value = False
         win.player = MagicMock()
         win.player.is_playing.return_value = False
-        win.player.speed_pos = 10
+        win.player.speed_pos = 20
+        win.player.speed = win.player.effective_speed = 1.0
         win.playback_controller = MagicMock()
         win.playback_controller.current_audiobook_path = None
         win.playback_controller.current_audiobook_id = None

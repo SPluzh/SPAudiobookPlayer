@@ -41,9 +41,9 @@ class TestPhase3BBassPlayer:
         player = BassPlayer.__new__(BassPlayer)
         player.chan = 0
         player.has_fx = True
-        player.speed_pos = 10
-        player.set_speed(30)
-        assert player.speed_pos == 30
+        player.speed_pos = 20
+        player.set_speed(60)
+        assert player.speed_pos == 60
 
     @pytest.mark.xfail(reason="Phase 3B #31: _free_channel() missing; VST handles not removed and typo self.mono_handle")
     def test_free_channel_removes_vst_and_resets_mono_dsp_handle(self):
@@ -52,7 +52,6 @@ class TestPhase3BBassPlayer:
         assert "self.mono_handle = 0" not in src_text
         assert "BASS_VST_ChannelRemoveDSP" in src_text
 
-    @pytest.mark.xfail(reason="Phase 3B #32: BASS_FX_TempoCreate failure mutates global self.has_fx = False")
     def test_tempo_create_failure_does_not_disable_global_has_fx(self):
         src_text = Path("src/bass_player.py").read_text(encoding="utf-8")
         # Should use per-channel flag (_chan_has_fx) instead of mutating self.has_fx = False
@@ -63,10 +62,11 @@ class TestPhase3BBassPlayer:
         player = BassPlayer.__new__(BassPlayer)
         player.chan = 100
         player.has_fx = True
+        player._chan_has_fx = True
         player.vol_pos = 80
         player.volume_boost_enabled = False
         player.volume_boost_level = 1.5
-        player.speed_pos = 10
+        player.speed_pos = 20
         player.pitch_pos = 0
         player.pitch_enabled = False
 

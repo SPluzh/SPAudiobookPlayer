@@ -15,10 +15,11 @@ class TestPhase3BBenchmarks:
         player = BassPlayer.__new__(BassPlayer)
         player.chan = 100
         player.has_fx = True
+        player._chan_has_fx = True
         player.vol_pos = 50
         player.volume_boost_enabled = False
         player.volume_boost_level = 1.5
-        player.speed_pos = 10
+        player.speed_pos = 20
         player.pitch_pos = 0
         player.pitch_enabled = False
 

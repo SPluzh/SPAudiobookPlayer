@@ -15,11 +15,13 @@ def _make_player(monkeypatch):
     player.chan = 100
     player.chan0 = 101
     player.has_fx = True
+    player._chan_has_fx = True
     player.has_vst = True
     player.is_url = False
     player.temp_file = None
     player.vol_pos = 80
-    player.speed_pos = 10
+    player.speed_pos = 20
+    player._applied_speed_pos = 20
     player.pitch_pos = 0
     player.pitch_enabled = False
     player.mono_enabled = False
@@ -121,13 +123,61 @@ def test_volume_boost_speed_and_pitch(monkeypatch):
     player.set_volume_boost_level(2.0)
     assert player.volume_boost_level == pytest.approx(2.0)
 
-    player.set_speed(15)
-    assert player.speed_pos == 15
+    player.set_speed(30)
+    assert player.speed_pos == 30
 
     player.set_pitch(2.5)
     assert player.pitch_pos == pytest.approx(2.5)
     player.set_pitch_enabled(True)
     assert player.pitch_enabled is True
+
+
+def test_speed_and_pitch_use_separate_bass_attributes(monkeypatch):
+    player = _make_player(monkeypatch)
+    player.set_pitch_enabled(True)
+    player.set_pitch(2.5)
+    setters = bp_mod.bass.BASS_ChannelSetAttribute
+    assert any(args[1] == bp_mod.BASS_ATTRIB_TEMPO_PITCH and args[2].value == 2.5
+               for args, _ in setters.call_args_list)
+    setters.reset_mock()
+    assert player.set_speed(25)
+    args = setters.call_args.args
+    assert args[1] == bp_mod.BASS_ATTRIB_TEMPO and args[2].value == 25
+    assert setters.call_count == 1
+    assert player.pitch_pos == 2.5
+
+
+def test_speed_survives_fx_fallback_and_url_reopen(tmp_path, monkeypatch):
+    audio = tmp_path / "test.mp3"
+    audio.write_bytes(b"ID3")
+    player = _make_player(monkeypatch)
+    player.chan = player.chan0 = 0
+    monkeypatch.setattr(player, "ensure_plugin_for_file", lambda fp: None)
+    monkeypatch.setattr(player, "apply_attributes", MagicMock())
+    monkeypatch.setattr(bp_mod.bass, "BASS_StreamCreateFile", MagicMock(return_value=200))
+    tempo_create = MagicMock(side_effect=[0, 300, 0, 400])
+    monkeypatch.setattr(bp_mod.bass_fx, "BASS_FX_TempoCreate", tempo_create)
+    monkeypatch.setattr(bp_mod.bass, "BASS_StreamCreateURL", MagicMock(return_value=201))
+
+    assert player.set_speed(25)
+    assert player.load(str(audio))
+    assert player.has_fx and not player.speed_available
+    assert player.speed == 1.25 and player.effective_speed == 1.0
+    assert player.load(str(audio))
+    assert player.speed_available and player.effective_speed == 1.25
+
+    player.unload()
+    player._pending_url = "https://example.test/book"
+    player._on_url_ready_cb = MagicMock()
+    player._on_url_error_cb = MagicMock()
+    player._finish_url_load(301, player._load_generation)
+    assert player.has_fx and not player.speed_available
+    assert player.speed == 1.25 and player.effective_speed == 1.0
+    player.unload()
+    player._finish_url_load(302, player._load_generation - 1)
+    assert player.chan == 0
+    player._finish_url_load(303, player._load_generation)
+    assert player.speed_available and player.effective_speed == 1.25
 
 
 def test_vad_and_presets(monkeypatch):

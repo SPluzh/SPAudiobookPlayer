@@ -24,7 +24,7 @@ Offline audiobook player for Windows. It provides library scanning, playback pro
 ### Playback & Audio
 - **Multi-format support**: Plays MP3, M4A, M4B, OGG, FLAC, WAV, OPUS, APE, M3U/M3U8, and CUE playlists.
 - **Audio Engine**: Powered by BASS library for high-quality audio and independent pitch control (±12 semitones).
-- **Speed Control**: Adjust playback speed from 0.5× to 3.0×.
+- **Speed Control**: Adjust playback speed from 0.50× to 3.00× in 0.05× steps.
 - **Navigation**: Quick track skip, rewind/forward (10s/60s), and Windows taskbar controls.
 - **Visualizer**: Real-time spectrum visualization directly on the play button.
 
@@ -60,7 +60,7 @@ Offline audiobook player for Windows. It provides library scanning, playback pro
 | **Rewind / Forward 10s** | `Left` / `Right` or `Media Prev` / `Next` |
 | **Rewind / Forward 60s** | `Shift` + `Left` / `Right` |
 | **Volume +/- 5%** | `Shift` + `Up` / `Down` |
-| **Speed +/- 0.1x** | `Up` / `Down` |
+| **Speed +/- 0.05x** | `Up` / `Down` |
 | **Scan Library** | `Ctrl` + `R` |
 | **Settings** | `Ctrl` + `,` |
 | **Listening Statistics** | `Ctrl` + `T` |
@@ -221,7 +221,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 ### Воспроизведение и звук
 - **Поддержка форматов**: Воспроизведение MP3, M4A, M4B, OGG, FLAC, WAV, OPUS, APE, плейлистов M3U/M3U8 и CUE.
 - **Аудиодвижок**: Высокое качество звука на базе BASS и независимое изменение тона (±12 полутонов).
-- **Регулировка скорости**: Изменение темпа воспроизведения от 0.5× до 3.0×.
+- **Регулировка скорости**: Изменение темпа воспроизведения от 0.50× до 3.00× с шагом 0.05×.
 - **Навигация**: Быстрый переход по трекам, шаг 10/60 секунд и управление из панели задач Windows.
 - **Визуализатор**: Спектр звука в реальном времени прямо на кнопке воспроизведения.
 
@@ -257,7 +257,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 | **Назад / Вперёд 10с** | `Влево` / `Вправо` или `Media Prev` / `Next` |
 | **Назад / Вперёд 60с** | `Shift` + `Влево` / `Вправо` |
 | **Громкость +/- 5%** | `Shift` + `Вверх` / `Вниз` |
-| **Скорость +/- 0.1x** | `Вверх` / `Вниз` |
+| **Скорость +/- 0.05x** | `Вверх` / `Вниз` |
 | **Сканировать** | `Ctrl` + `R` |
 | **Настройки** | `Ctrl` + `,` |
 | **Статистика прослушивания** | `Ctrl` + `T` |

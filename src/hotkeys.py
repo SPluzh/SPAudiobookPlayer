@@ -1,5 +1,6 @@
 from PyQt6.QtGui import QShortcut, QKeySequence
 from PyQt6.QtCore import Qt, QObject
+from PyQt6.QtWidgets import QAbstractSlider
 import ctypes
 from ctypes import wintypes
 
@@ -127,7 +128,7 @@ class HotKeyManager(QObject):
             lambda: self.window.playback_controller.rewind(60)
         )
 
-        # Playback Speed: Up/Down Arrows (0.1x steps)
+        # Playback Speed: Up/Down Arrows (0.05x steps)
         self.shortcut_speed_up = QShortcut(QKeySequence(Qt.Key.Key_Up), self.window)
         self.shortcut_speed_up.activated.connect(self.speed_up)
 
@@ -146,14 +147,16 @@ class HotKeyManager(QObject):
         self.shortcut_volume_down.activated.connect(self.volume_down)
 
     def speed_up(self):
-        """Increments playback speed by 0.1x"""
-        current_speed = self.window.player_widget.speed_slider.value()
-        self.window.player_widget.speed_slider.setValue(min(30, current_speed + 1))
+        """Increments playback speed by 0.05x"""
+        slider = self.window.player_widget.speed_slider
+        if slider.isEnabled():
+            slider.triggerAction(QAbstractSlider.SliderAction.SliderSingleStepAdd)
 
     def speed_down(self):
-        """Decrements playback speed by 0.1x"""
-        current_speed = self.window.player_widget.speed_slider.value()
-        self.window.player_widget.speed_slider.setValue(max(5, current_speed - 1))
+        """Decrements playback speed by 0.05x"""
+        slider = self.window.player_widget.speed_slider
+        if slider.isEnabled():
+            slider.triggerAction(QAbstractSlider.SliderAction.SliderSingleStepSub)
 
     def volume_up(self):
         """Increments volume by 5%"""

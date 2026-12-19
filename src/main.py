@@ -1154,10 +1154,7 @@ class AudiobookPlayerWindow(QMainWindow):
         self._micro_opacity_save_timer.start(300)
 
     def _on_micro_speed_changed(self, value: int):
-        if hasattr(self, "player_widget") and hasattr(self.player_widget, "set_speed"):
-            self.player_widget.set_speed(value)
-        else:
-            self.on_speed_changed(value)
+        self.on_speed_changed(value)
 
     def toggle_micro_interface(self, enabled: bool):
         """Switch between the main window (Normal/Minimal) and the floating Micro Player."""
@@ -1201,6 +1198,7 @@ class AudiobookPlayerWindow(QMainWindow):
             micro.set_always_on_top(getattr(self, "micro_always_on_top", True))
             micro.set_opacity_level(getattr(self, "micro_opacity", 1.0))
             micro.set_speed(self.player.speed_pos)
+            micro.set_speed_available(bool(self.player.speed_available))
             micro.set_visualizer_enabled(getattr(self, "show_visualizer", True))
             micro.set_playing(self.player.is_playing())
             micro.set_stream_loading(
@@ -2150,7 +2148,7 @@ class AudiobookPlayerWindow(QMainWindow):
         if "Audio" not in config:
             config["Audio"] = {}
         config["Audio"]["volume"] = str(self.player.vol_pos)
-        config["Audio"]["speed"] = str(self.player.speed_pos)
+        config["Audio"]["speed"] = str(round(self.player.speed * 10))
         config["Audio"]["deesser"] = str(self.deesser_enabled)
         config["Audio"]["compressor"] = str(self.compressor_enabled)
         config["Audio"]["noise_suppression"] = str(self.noise_suppression_enabled)
@@ -2662,6 +2660,7 @@ class AudiobookPlayerWindow(QMainWindow):
     def _on_url_load_complete(self):
         """Called in the main thread once an async URL stream has connected and is ready."""
         self.player_widget.set_stream_loading(False)
+        self._sync_speed_controls()
         ctx = self.playback_controller._url_load_context
         restore_paused = ctx.get('restore_paused', False)
 
@@ -2686,7 +2685,7 @@ class AudiobookPlayerWindow(QMainWindow):
             if not self.listening_tracker.is_active:
                 self.listening_tracker.start_session(
                     self.playback_controller.current_audiobook_id,
-                    self.player.speed_pos / 10.0
+                    self.player.effective_speed
                 )
 
         # Sync taskbar thumbnail play/pause state
@@ -2731,8 +2730,8 @@ class AudiobookPlayerWindow(QMainWindow):
             self.playback_controller.current_audiobook_path
         )
 
-        # Synchronize speed control slider
-        self.player_widget.set_speed(self.player.speed_pos)
+        # Synchronize speed controls without issuing a playback command.
+        self._sync_speed_controls()
 
         # Update bookmark markers on progress bar
         self.update_progress_bar_markers()
@@ -2836,7 +2835,7 @@ class AudiobookPlayerWindow(QMainWindow):
                 if not self.listening_tracker.is_active:
                     self.listening_tracker.start_session(
                         self.playback_controller.current_audiobook_id,
-                        self.player.speed_pos / 10.0
+                        self.player.effective_speed
                     )
 
         # Sync the session delegate for visual consistency in the library
@@ -2880,13 +2879,13 @@ class AudiobookPlayerWindow(QMainWindow):
 
         chapter_pos = max(0.0, chapter_end - start_offset)
         self.player_widget.update_file_progress(
-            chapter_pos, chapter_duration, self.player.speed_pos / 10.0
+            chapter_pos, chapter_duration, self.player.effective_speed
         )
         total_pos = self.playback_controller.global_position + chapter_pos
         self.player_widget.update_total_progress(
             total_pos,
             self.playback_controller.total_duration,
-            self.player.speed_pos / 10.0,
+            self.player.effective_speed,
         )
         if self.playback_controller.total_duration > 0:
             self.taskbar_progress.update_for_playback(
@@ -3006,15 +3005,38 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player.set_position(target_pos)
             self.playback_controller.save_current_progress()
 
-    def on_speed_changed(self, value: int):
-        """Adjust the audio playback speed and persist the new preference to the database for the active book"""
-        self.player.set_speed(value)
+    def _sync_speed_controls(self):
+        self.player_widget.set_speed(self.player.speed_pos)
+        self.player_widget.set_speed_available(bool(self.player.speed_available))
         if getattr(self, "micro_player", None):
-            self.micro_player.set_speed(value)
+            self.micro_player.set_speed(self.player.speed_pos)
+            self.micro_player.set_speed_available(bool(self.player.speed_available))
+
+    def on_speed_changed(self, value: int):
+        """Apply a user-selected speed and persist the accepted book preference."""
+        accepted = value != self.player.speed_pos and self.player.set_speed(value)
+        self._sync_speed_controls()
+        if not accepted:
+            return
         if self.playback_controller.current_audiobook_id:
             self.db_manager.update_audiobook_speed(
-                self.playback_controller.current_audiobook_id, self.player.speed_pos / 10.0
+                self.playback_controller.current_audiobook_id, self.player.speed
             )
+        self._update_playback_times()
+
+    def _update_playback_times(self):
+        controller = self.playback_controller
+        idx = controller.current_file_index
+        if not self.player.chan or not (0 <= idx < len(controller.files_list)):
+            return
+        file_info = controller.files_list[idx]
+        duration = file_info.get("duration", self.player.get_duration())
+        position = max(0.0, self.player.get_position() - file_info.get("start_offset", 0))
+        if controller.is_finished:
+            position = max(0.0, duration)
+        speed = self.player.effective_speed
+        self.player_widget.update_file_progress(position, duration, speed)
+        self.player_widget.update_total_progress(controller.get_current_position(), controller.total_duration, speed)
 
     def on_library_play_clicked(self, audiobook_path: str):
         """Initiate or resume playback from the library view via the 'Play' overlay button"""
@@ -3155,13 +3177,17 @@ class AudiobookPlayerWindow(QMainWindow):
         start_offset = current_file_info.get("start_offset", 0)
         chapter_duration = current_file_info.get("duration", duration)
 
+        # Synchronize availability after a track or stream transition.
+        self.player_widget.set_speed_available(bool(self.player.speed_available))
+        if getattr(self, "micro_player", None):
+            self.micro_player.set_speed_available(bool(self.player.speed_available))
         # Synchronize individual track progress indicators
         if self.playback_controller.is_finished:
             chapter_pos = max(0.0, chapter_duration)
         else:
             chapter_pos = max(0.0, pos - start_offset)
         self.player_widget.update_file_progress(
-            chapter_pos, chapter_duration, self.player.speed_pos / 10.0
+            chapter_pos, chapter_duration, self.player.effective_speed
         )
 
         # Synchronize Subtitles position
@@ -3173,7 +3199,7 @@ class AudiobookPlayerWindow(QMainWindow):
         self.player_widget.update_total_progress(
             total_pos,
             self.playback_controller.total_duration,
-            self.player.speed_pos / 10.0,
+            self.player.effective_speed,
         )
 
         # Perform low-priority library viewport updates (throttled to 1Hz)
@@ -3209,7 +3235,7 @@ class AudiobookPlayerWindow(QMainWindow):
         # Update listening statistics tracker
         if hasattr(self, 'listening_tracker'):
             is_playing = self.player.is_playing()
-            current_speed = self.player.speed_pos / 10.0
+            current_speed = self.player.effective_speed
             self.listening_tracker.update_session(is_playing, current_speed)
 
         # Periodic progress autosave during active playback (every 15s) to prevent loss on sleep/crash

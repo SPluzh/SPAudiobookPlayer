@@ -177,7 +177,7 @@ def test_library_scan_auto_close_setting_defaults_to_on_and_persists(
     window.config_file.write_text(f"[Paths]\npaths = {tmp_path}\n", encoding="utf-8")
     window.script_dir = tmp_path
     window.db_manager = None
-    window.player = Mock(vol_pos=100, speed_pos=10, volume_boost_enabled=False, volume_boost_level=0)
+    window.player = Mock(vol_pos=100, speed_pos=20, speed=1.0, effective_speed=1.0, speed_available=True, volume_boost_enabled=False, volume_boost_level=0)
     window.player_widget = SimpleNamespace(subtitle_panel=SimpleNamespace())
     window.save_appearance_colors = Mock()
     window.rescan_directory = Mock()
