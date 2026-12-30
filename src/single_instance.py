@@ -1,8 +1,20 @@
 import os
 import sys
 import ctypes
+import socket
+import tempfile
+import threading
+from pathlib import Path
 from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal
+
+if sys.platform != "win32":
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+else:
+    fcntl = None
 
 ERROR_ALREADY_EXISTS = 183
 HWND_BROADCAST = 0xFFFF
@@ -49,11 +61,20 @@ class SingleInstanceManager(QObject):
 
     def __init__(self, app_id: str = "SPAudiobookPlayer", parent: Optional[QObject] = None):
         super().__init__(parent)
-        username = os.environ.get("USERNAME", "default_user")
+        username = os.environ.get("USERNAME") or os.environ.get("USER") or "default_user"
         self.app_id = app_id
         self.mutex_name = f"Local\\{app_id}_{username}_Mutex"
         self.message_name = f"{app_id}_{username}_ShowMessage"
         self.mutex_handle = None
+        self._lock_file = None
+        self._unix_socket = None
+        self._unix_socket_path: Optional[Path] = None
+        self._unix_stop_event = threading.Event()
+        self._unix_thread: Optional[threading.Thread] = None
+        runtime_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
+        safe_user = "".join(c if c.isalnum() or c in "-_" else "_" for c in username)
+        self._lock_path = runtime_dir / f"{app_id}_{safe_user}.lock"
+        self._socket_path = runtime_dir / f"{app_id}_{safe_user}.sock"
 
     @classmethod
     def get_show_message_id(cls, app_id: str = "SPAudiobookPlayer") -> int:
@@ -78,12 +99,11 @@ class SingleInstanceManager(QObject):
 
     def is_already_running(self) -> bool:
         """
-        Attempts to create a named mutex.
-        If the mutex already exists, broadcasts the show message and returns True.
-        If it's the first instance, holds the mutex handle and returns False.
+        Attempts to acquire a single-instance lock.
+        On Windows uses a named Mutex + WM broadcast; on Linux uses fcntl.flock + Unix socket.
         """
         if sys.platform != "win32":
-            return False
+            return self._is_already_running_unix()
 
         try:
             self.mutex_handle = _kernel32.CreateMutexW(None, False, self.mutex_name)
@@ -103,6 +123,71 @@ class SingleInstanceManager(QObject):
             print(f"Error checking single instance: {e}")
             return False
 
+    def _is_already_running_unix(self) -> bool:
+        if fcntl is None or not hasattr(socket, "AF_UNIX"):
+            return False
+        try:
+            self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+            lock_fp = open(self._lock_path, "a+", encoding="utf-8")
+            try:
+                fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except (BlockingIOError, OSError):
+                lock_fp.close()
+                self._notify_unix_instance()
+                return True
+
+            self._lock_file = lock_fp
+            self._start_unix_listener()
+            return False
+        except Exception as e:
+            print(f"Error checking Unix single instance: {e}")
+            return False
+
+    def _notify_unix_instance(self):
+        if not hasattr(socket, "AF_UNIX") or not self._socket_path.exists():
+            return
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(1.0)
+                client.connect(str(self._socket_path))
+                client.sendall(b"SHOW\n")
+        except Exception:
+            pass
+
+    def _start_unix_listener(self):
+        if not hasattr(socket, "AF_UNIX"):
+            return
+        try:
+            if self._socket_path.exists():
+                self._socket_path.unlink()
+            srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            srv.bind(str(self._socket_path))
+            srv.listen(4)
+            srv.settimeout(0.2)
+            self._unix_socket = srv
+            self._unix_socket_path = self._socket_path
+            self._unix_stop_event.clear()
+
+            def _serve():
+                while not self._unix_stop_event.is_set():
+                    try:
+                        conn, _ = srv.accept()
+                    except socket.timeout:
+                        continue
+                    except OSError:
+                        break
+                    try:
+                        with conn:
+                            data = conn.recv(256).decode("utf-8", errors="ignore").strip()
+                            self.message_received.emit(data or "SHOW")
+                    except Exception:
+                        pass
+
+            self._unix_thread = threading.Thread(target=_serve, daemon=True)
+            self._unix_thread.start()
+        except Exception:
+            pass
+
     def _notify_running_instance(self):
         """Broadcasts registered window message to activate the running instance."""
         try:
@@ -113,13 +198,35 @@ class SingleInstanceManager(QObject):
             print(f"Error notifying running instance: {e}")
 
     def cleanup(self):
-        """Releases the mutex handle upon application termination."""
+        """Releases the mutex handle or Unix lock/socket upon application termination."""
         if self.mutex_handle:
             try:
                 _kernel32.CloseHandle(self.mutex_handle)
             except Exception:
                 pass
             self.mutex_handle = None
+
+        self._unix_stop_event.set()
+        if self._unix_socket is not None:
+            try:
+                self._unix_socket.close()
+            except Exception:
+                pass
+            self._unix_socket = None
+        if self._unix_socket_path and self._unix_socket_path.exists():
+            try:
+                self._unix_socket_path.unlink()
+            except Exception:
+                pass
+            self._unix_socket_path = None
+        if self._lock_file is not None:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
+                self._lock_file.close()
+            except Exception:
+                pass
+            self._lock_file = None
 
     @staticmethod
     def _allow_set_foreground_window():

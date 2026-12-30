@@ -334,3 +334,178 @@ class TestLinuxRNNoise:
             ("destroy", 0xCAFEBABE),
             ("stream_free", 100),
         ]
+
+
+class TestLinuxStage7Integrations:
+    """Unit tests for Stage 7 Linux features (MPRIS2, X11 hotkeys, LauncherEntry, AppImage update, TTS)."""
+
+    def test_mpris_service_actions_and_status(self):
+        import mpris_service
+
+        win = MagicMock()
+        win.player.is_playing.return_value = True
+        win.player.effective_speed = 1.25
+        win.player.volume = 80
+        win.player.get_position.return_value = 15.0
+        win.playback_controller.current_audiobook_path = "/books/test"
+        win.playback_controller.current_audiobook_id = 42
+        win.playback_controller.current_file_index = 1
+        win.playback_controller.files_list = [
+            {"path": "/books/test/01.mp3", "start_offset": 0.0, "duration": 60.0},
+            {"path": "/books/test/02.mp3", "start_offset": 10.0, "duration": 120.0},
+        ]
+
+        svc = mpris_service.MPRISService(win)
+        assert svc.get_playback_status() == "Playing"
+        assert svc.get_rate() == 1.25
+        assert svc.get_volume() == pytest.approx(0.8)
+        assert svc.get_position_us() == 5_000_000
+
+        svc.play_pause()
+        win.toggle_play.assert_called_once()
+        assert svc.recently_triggered() is True
+
+        svc.next_track()
+        win.on_next_clicked.assert_called_once()
+
+        svc.prev_track()
+        win.on_prev_clicked.assert_called_once()
+
+    def test_hotkeys_x11_dispatch_and_mpris_dedup(self):
+        import hotkeys
+
+        win = MagicMock()
+        win.player.is_playing.return_value = True
+        win.mpris_service.recently_triggered.return_value = False
+
+        mgr = hotkeys.HotKeyManager.__new__(hotkeys.HotKeyManager)
+        mgr.window = win
+        mgr._dispatch_x11_keysym(hotkeys.XF86XK_AUDIO_PLAY)
+        win.toggle_play.assert_called_once()
+
+        mgr._dispatch_x11_keysym(hotkeys.XF86XK_AUDIO_NEXT)
+        win.on_next_clicked.assert_called_once()
+
+        mgr._dispatch_x11_keysym(hotkeys.XF86XK_AUDIO_PREV)
+        win.on_prev_clicked.assert_called_once()
+
+        # When MPRIS2 handled the key within 200ms, X11 dispatch must be suppressed
+        win.toggle_play.reset_mock()
+        win.mpris_service.recently_triggered.return_value = True
+        mgr._dispatch_x11_keysym(hotkeys.XF86XK_AUDIO_PLAY)
+        win.toggle_play.assert_not_called()
+
+    def test_linux_taskbar_progress_sends_launcher_entry_signal(self, monkeypatch):
+        import taskbar_progress as tp
+
+        sent_messages = []
+
+        class FakeMsg:
+            def __init__(self, path, iface, name):
+                self.path = path
+                self.iface = iface
+                self.name = name
+                self.args = None
+
+            def setArguments(self, args):
+                self.args = args
+
+        class FakeBus:
+            def isConnected(self):
+                return True
+
+            def send(self, msg):
+                sent_messages.append(msg)
+                return True
+
+        class FakeQDBusConnection:
+            @staticmethod
+            def sessionBus():
+                return FakeBus()
+
+        class FakeQDBusMessage:
+            @staticmethod
+            def createSignal(path, iface, name):
+                return FakeMsg(path, iface, name)
+
+        monkeypatch.setattr(tp.sys, "platform", "linux")
+        monkeypatch.setattr(tp, "LINUX_QTDBUS_AVAILABLE", True)
+        monkeypatch.setattr(tp, "QDBusConnection", FakeQDBusConnection, raising=False)
+        monkeypatch.setattr(tp, "QDBusMessage", FakeQDBusMessage, raising=False)
+
+        ltp = tp.LinuxTaskbarProgress()
+        assert ltp.is_available is True
+
+        ltp.update_for_playback(True, 25.0, 100.0)
+        assert len(sent_messages) == 1
+        assert sent_messages[0].iface == "com.canonical.Unity.LauncherEntry"
+        assert sent_messages[0].name == "Update"
+        assert sent_messages[0].args[0] == tp.LinuxTaskbarProgress.APP_URI
+        assert sent_messages[0].args[1]["progress"] == pytest.approx(0.25)
+        assert sent_messages[0].args[1]["progress-visible"] is True
+
+        ltp.set_paused()
+        assert sent_messages[-1].args[1]["progress-visible"] is False
+
+        ltp.clear()
+        assert sent_messages[-1].args[1] == {"progress": 0.0, "progress-visible": False}
+
+    def test_appimage_auto_update_replaces_and_relaunches(self, tmp_path, monkeypatch):
+        import hashlib
+        import updater
+
+        current_appimage = tmp_path / "SPAudiobookPlayer-1.8.49-linux-x86_64.AppImage"
+        current_appimage.write_bytes(b"old-appimage")
+
+        new_appimage = tmp_path / "downloaded.AppImage"
+        new_bytes = b"new-appimage-binary-content"
+        new_appimage.write_bytes(new_bytes)
+        expected_sha = hashlib.sha256(new_bytes).hexdigest()
+
+        monkeypatch.setattr(updater.sys, "platform", "linux")
+        monkeypatch.setenv("APPIMAGE", str(current_appimage))
+
+        assert updater.can_auto_update() is True
+
+        launched = []
+        monkeypatch.setattr(updater.subprocess, "Popen", lambda cmd, **kw: launched.append((cmd, kw)))
+        monkeypatch.setattr(updater.os, "chmod", lambda path, mode, **kw: None)
+
+        ok = updater.apply_update(new_appimage, expected_sha256=expected_sha)
+        assert ok is True
+        assert current_appimage.read_bytes() == new_bytes
+        assert not new_appimage.exists()
+        assert launched and launched[0][0] == [str(current_appimage)]
+
+    def test_subtitle_translator_unix_tts_fallback(self, monkeypatch):
+        from subtitle_translator import TranslationPopup
+
+        popup = TranslationPopup.__new__(TranslationPopup)
+        popup.current_original = "Привет мир"
+
+        launched = []
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/espeak-ng" if name == "espeak-ng" else None)
+        monkeypatch.setattr("subprocess.Popen", lambda cmd, **kw: launched.append(cmd))
+
+        popup._on_pronounce_btn_clicked()
+        assert launched == [["/usr/bin/espeak-ng", "-v", "ru", "--", "Привет мир"]]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Unix fcntl/AF_UNIX single instance test")
+    def test_unix_single_instance_lifecycle(self, tmp_path, monkeypatch):
+        from single_instance import SingleInstanceManager
+
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+        mgr1 = SingleInstanceManager("TestUnixStage7")
+        assert mgr1.is_already_running() is False
+
+        received = []
+        mgr1.message_received.connect(received.append)
+
+        mgr2 = SingleInstanceManager("TestUnixStage7")
+        assert mgr2.is_already_running() is True
+
+        mgr1.cleanup()
+        mgr3 = SingleInstanceManager("TestUnixStage7")
+        assert mgr3.is_already_running() is False
+        mgr3.cleanup()

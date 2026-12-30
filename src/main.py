@@ -2754,6 +2754,9 @@ class AudiobookPlayerWindow(QMainWindow):
         # Load subtitles for current audiobook segment
         self._load_subtitles_for_current_file()
 
+        if hasattr(self, "mpris_service") and self.mpris_service:
+            self.mpris_service.sync_state()
+
     def unload_active_book(self, save_progress: bool = True):
         """Stop playback, save current progress (optional), and completely unload the active audiobook"""
         self.last_pause_time = None
@@ -2870,6 +2873,9 @@ class AudiobookPlayerWindow(QMainWindow):
         # Synchronize taskbar thumbnail buttons
         if hasattr(self, "thumbnail_buttons"):
             self.thumbnail_buttons.update_play_state(self.player.is_playing())
+
+        if hasattr(self, "mpris_service") and self.mpris_service:
+            self.mpris_service.sync_state()
 
         self.playback_controller.save_current_progress()
         self.save_last_session()
@@ -3093,6 +3099,20 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player.ensure_all_plugins_loaded()
 
         if sys.platform != "win32":
+            if sys.platform.startswith("linux"):
+                try:
+                    from taskbar_progress import LinuxTaskbarProgress
+                    self.taskbar_progress = LinuxTaskbarProgress()
+                except Exception as e:
+                    print(f"Failed to initialize LinuxTaskbarProgress: {e}")
+                try:
+                    from mpris_service import MPRISService
+                    self.mpris_service = MPRISService(self)
+                    self.mpris_service.sync_state()
+                except Exception as e:
+                    print(f"Failed to initialize MPRISService: {e}")
+                if hasattr(self, "hotkey_manager"):
+                    self.hotkey_manager.register_global_hotkeys()
             return
 
         if not isinstance(getattr(self, "taskbar_progress", None), _DeferredTaskbarProgress):
@@ -4364,6 +4384,9 @@ class AudiobookPlayerWindow(QMainWindow):
         if self.auto_rewind and not is_completed:
             self.playback_controller.rewind(-30)
 
+        if hasattr(self, "mpris_service") and self.mpris_service:
+            self.mpris_service.sync_state()
+
         self.playback_controller.save_current_progress()
         self.save_last_session()
         
@@ -4376,6 +4399,9 @@ class AudiobookPlayerWindow(QMainWindow):
         # Unregister global hotkeys
         if hasattr(self, "hotkey_manager"):
             self.hotkey_manager.unregister_all()
+
+        if hasattr(self, "mpris_service") and self.mpris_service:
+            self.mpris_service.unregister()
 
         if hasattr(self, "single_instance_manager") and self.single_instance_manager:
             self.single_instance_manager.cleanup()
@@ -4644,6 +4670,9 @@ def main():
         print("Initializing Main Window...")
         window = AudiobookPlayerWindow()
         window.single_instance_manager = single_instance
+        single_instance.message_received.connect(
+            lambda _msg: SingleInstanceManager.activate_window(window)
+        )
 
         # Connect player instance to visualizer button
         if hasattr(window, "player_widget") and hasattr(window, "player"):

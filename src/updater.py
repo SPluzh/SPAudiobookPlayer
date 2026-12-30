@@ -72,7 +72,13 @@ def _get_github_token() -> str:
 
 
 def can_auto_update(app_root: Path = None) -> bool:
-    """Return True if the application directory is writable for in-place updates."""
+    """Return True if the application can be updated in-place."""
+    if sys.platform.startswith("linux"):
+        appimage = os.environ.get("APPIMAGE", "")
+        if not appimage:
+            return False
+        appimage_path = Path(appimage)
+        return appimage_path.is_file() and is_dir_writable(appimage_path.parent)
     if sys.platform != "win32":
         return False
     target = Path(app_root) if app_root is not None else get_app_root()
@@ -610,9 +616,79 @@ REM --- Self-delete script and staging dir (%STAGING_DIR% expands before goto en
     return script_path
 
 
+def apply_appimage_update(
+    appimage_download_path: Path,
+    progress_callback=None,
+    expected_sha256: str = "",
+) -> bool:
+    """
+    Atomically replace the running AppImage with the downloaded one, chmod +x, and relaunch.
+    """
+    appimage_env = os.environ.get("APPIMAGE", "")
+    if not appimage_env:
+        return False
+    target_path = Path(appimage_env)
+    if not target_path.is_file() or not is_dir_writable(target_path.parent):
+        return False
+    if not appimage_download_path.is_file():
+        return False
+    if appimage_download_path.suffix.lower() != ".appimage":
+        return False
+
+    if expected_sha256 and not verify_sha256(appimage_download_path, expected_sha256):
+        print("AppImage update SHA-256 verification failed")
+        return False
+
+    if progress_callback:
+        progress_callback(status="preparing")
+
+    tmp_target = target_path.parent / f".{target_path.name}.update.tmp"
+    try:
+        shutil.copy2(appimage_download_path, tmp_target)
+        os.chmod(tmp_target, 0o755)
+        os.replace(tmp_target, target_path)
+    except Exception as e:
+        print(f"Failed to replace AppImage: {e}")
+        try:
+            if tmp_target.exists():
+                tmp_target.unlink()
+        except OSError:
+            pass
+        return False
+
+    if progress_callback:
+        progress_callback(status="launching")
+
+    try:
+        if appimage_download_path.exists():
+            appimage_download_path.unlink()
+    except OSError:
+        pass
+
+    env = os.environ.copy()
+    for var in ("APPIMAGE", "APPDIR", "ARGV0", "OWD"):
+        env.pop(var, None)
+    if "LD_LIBRARY_PATH" in env:
+        parts = [p for p in env["LD_LIBRARY_PATH"].split(":") if p and "/tmp/.mount_" not in p]
+        if parts:
+            env["LD_LIBRARY_PATH"] = ":".join(parts)
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+
+    try:
+        subprocess.Popen([str(target_path)], env=env, start_new_session=True)
+    except Exception as e:
+        print(f"Failed to relaunch updated AppImage: {e}")
+        return False
+
+    return True
+
+
 def apply_update(zip_path: Path, progress_callback=None, expected_sha256: str = "") -> bool:
     """
     Apply a downloaded update:
+    On Linux AppImage: atomically replace $APPIMAGE and relaunch.
+    On Windows:
     1. Verify SHA-256 checksum (if provided)
     2. Extract zip to data/_update/extracted (with Zip-Slip check)
     3. Generate update bat script in data/_update/
@@ -620,6 +696,13 @@ def apply_update(zip_path: Path, progress_callback=None, expected_sha256: str = 
     5. Launch bat script from %TEMP% with env vars so _internal/ is not locked
     6. Signal the app to close
     """
+    if sys.platform.startswith("linux") and os.environ.get("APPIMAGE"):
+        return apply_appimage_update(
+            zip_path,
+            progress_callback=progress_callback,
+            expected_sha256=expected_sha256,
+        )
+
     app_root = get_app_root()
     if not can_auto_update(app_root):
         return False

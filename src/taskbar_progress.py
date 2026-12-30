@@ -3,9 +3,19 @@ Module for displaying progress on the Windows taskbar button
 Requires: pip install comtypes
 """
 import sys
+import time
+import zlib
 from typing import Optional
 
 from translations import tr
+
+LINUX_QTDBUS_AVAILABLE = False
+if sys.platform.startswith("linux"):
+    try:
+        from PyQt6.QtDBus import QDBusConnection, QDBusMessage
+        LINUX_QTDBUS_AVAILABLE = True
+    except ImportError:
+        LINUX_QTDBUS_AVAILABLE = False
 
 COMTYPES_AVAILABLE = False
 
@@ -234,6 +244,114 @@ class TaskbarProgress:
         
         if new_state != self._current_state:
             self.set_state(new_state)
+
+
+class LinuxTaskbarProgress:
+    """Manages dock/taskbar progress display on Linux via com.canonical.Unity.LauncherEntry D-Bus signal."""
+
+    APP_URI = "application://sp-audiobook-player.desktop"
+    DBUS_INTERFACE = "com.canonical.Unity.LauncherEntry"
+
+    def __init__(self, app_uri: str = APP_URI):
+        self.app_uri = app_uri
+        self._object_path = (
+            f"/com/canonical/unity/launcherentry/{zlib.crc32(app_uri.encode('utf-8')) & 0xFFFFFFFF}"
+        )
+        self._bus = None
+        self._initialized = False
+        self._last_progress = -1.0
+        self._last_visible: Optional[bool] = None
+        self._last_sent_ts = 0.0
+
+        if sys.platform.startswith("linux") and LINUX_QTDBUS_AVAILABLE:
+            self._init_dbus()
+
+    def _init_dbus(self):
+        try:
+            bus = QDBusConnection.sessionBus()
+            if bus and bus.isConnected():
+                self._bus = bus
+                self._initialized = True
+        except Exception:
+            self._initialized = False
+
+    @property
+    def is_available(self) -> bool:
+        return self._initialized and self._bus is not None
+
+    def set_hwnd(self, hwnd: int):
+        """No-op on Linux; kept for API parity with TaskbarProgress."""
+        pass
+
+    def refresh_state(self):
+        """Reset cached state so the next update is sent immediately."""
+        self._last_progress = -1.0
+        self._last_visible = None
+        self._last_sent_ts = 0.0
+
+    def _send_update(self, progress: float, visible: bool, force: bool = False):
+        if not self.is_available:
+            return
+        clamped = max(0.0, min(1.0, float(progress)))
+        now = time.monotonic()
+        if not force and visible == self._last_visible:
+            if abs(clamped - self._last_progress) < 0.005 and (now - self._last_sent_ts) < 0.5:
+                return
+        try:
+            msg = QDBusMessage.createSignal(
+                self._object_path,
+                self.DBUS_INTERFACE,
+                "Update",
+            )
+            msg.setArguments(
+                [
+                    self.app_uri,
+                    {
+                        "progress": clamped,
+                        "progress-visible": bool(visible),
+                    },
+                ]
+            )
+            self._bus.send(msg)
+            self._last_progress = clamped
+            self._last_visible = bool(visible)
+            self._last_sent_ts = now
+        except Exception:
+            pass
+
+    def set_progress(self, current: float, total: float):
+        if total <= 0:
+            self._send_update(0.0, False)
+            return
+        self._send_update(max(0.0, float(current)) / float(total), True)
+
+    def set_progress_percent(self, percent: int):
+        self.set_progress(percent, 100.0)
+
+    def set_normal(self):
+        if self._last_progress >= 0.0:
+            self._send_update(self._last_progress, True, force=True)
+
+    def set_paused(self):
+        self._send_update(max(0.0, self._last_progress), False, force=True)
+
+    def set_error(self):
+        self._send_update(max(0.0, self._last_progress), False, force=True)
+
+    def set_indeterminate(self):
+        pass
+
+    def clear(self):
+        self._send_update(0.0, False, force=True)
+
+    def update_for_playback(self, is_playing: bool, current: float, total: float):
+        if not self.is_available:
+            return
+        if not is_playing or total <= 0:
+            ratio = (max(0.0, float(current)) / float(total)) if total > 0 else 0.0
+            self._send_update(ratio, False)
+            return
+        self._send_update(max(0.0, float(current)) / float(total), True)
 
 
 if COMTYPES_AVAILABLE:

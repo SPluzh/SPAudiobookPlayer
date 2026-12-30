@@ -25,7 +25,7 @@ Offline audiobook player for Windows and Linux. It provides library scanning, pl
 - **Multi-format support**: Plays MP3, M4A, M4B, OGG, FLAC, WAV, OPUS, APE, M3U/M3U8, and CUE playlists.
 - **Audio Engine**: Powered by BASS library for high-quality audio and independent pitch control (±12 semitones).
 - **Speed Control**: Adjust playback speed from 0.50× to 3.00× in 0.05× steps.
-- **Navigation**: Quick track skip, rewind/forward (10s/60s), and Windows taskbar controls.
+- **Navigation**: Quick track skip, rewind/forward (10s/60s), and Windows taskbar controls (Windows).
 - **Visualizer**: Real-time spectrum visualization directly on the play button.
 
 ### Library Management
@@ -42,7 +42,7 @@ Offline audiobook player for Windows and Linux. It provides library scanning, pl
 - **Smart Auto-Rewind**: Rewinds slightly after a pause to help you regain context.
 
 ### Voice & Audio Enhancement
-- **Voice Clean-Up**: Built-in De-Esser (reduces sibilance), Noise Suppression, and Dynamic Compressor.
+- **Voice Clean-Up**: Built-in De-Esser (reduces sibilance), **RNNoise** Noise Suppression (Windows VST and Linux LADSPA bridge), and Dynamic Compressor.
 - **Volume Boost**: Amplifies quiet recordings up to 400%.
 - **Mono Downmix**: Merges stereo channels into mono for single-earbud listening.
 
@@ -71,7 +71,7 @@ Offline audiobook player for Windows and Linux. It provides library scanning, pl
 | **Toggle Always on Top** | `T` |
 
 > [!NOTE]
-> Multimedia keys (`Play`, `Pause`, `Stop`, `Next`, `Prev`) are **global** and work even when the application is minimized or not in focus.
+> Multimedia keys (`Play`, `Pause`, `Stop`, `Next`, `Prev`) are **global** on Windows and work even when the application is minimized or not in focus.
 
 
 ## Installation
@@ -117,29 +117,38 @@ If auto-update doesn't work or you prefer to update manually:
 ### Prerequisites
 - Python 3.8+
 - Git
+- **Linux (`x86_64`) system packages:**
+  ```bash
+  sudo apt install -y python3-venv python3-dev libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libpulse0 ffmpeg
+  ```
 
 ### 1. Clone & Setup
 ```bash
-git clone https://github.com/yourusername/SPAudiobookPlayer.git
+git clone https://github.com/SPluzh/SPAudiobookPlayer.git
 cd SPAudiobookPlayer
 pip install -r requirements.txt
 ```
 
 ### 2. Run Application
 ```bash
-python main.py
+python src/main.py
 ```
 
 ### 3. Build Executable (Optional)
-To create a standalone EXE using PyInstaller:
-```bash
-cd _build_
-__build.bat
-```
-The executable will be created in `_build_/dist/`.
+- **Windows** (standalone EXE via PyInstaller):
+  ```bat
+  cd _build_
+  __build.bat
+  ```
+- **Linux (`x86_64`)** (AppImage + `.tar.gz` or `onedir`):
+  ```bash
+  ./_build_/build_linux.sh appimage
+  # or: ./_build_/build_linux.sh onedir
+  ```
+Artifacts will be created in `_build_/dist/`.
 
-> If the automatic download fails, you can download `ffmpeg-release-essentials.zip` from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), extract `ffmpeg.exe` and `ffprobe.exe`, and place them as follows:
-> - **Running from source**: `resources/bin/`
+> **Windows FFmpeg fallback:** If the automatic download fails, you can download `ffmpeg-release-essentials.zip` from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), extract `ffmpeg.exe` and `ffprobe.exe`, and place them as follows:
+> - **Running from source**: `src/resources/bin/`
 > - **Using the built version**:
 >   ```text
 >   SP Audiobook Player/
@@ -155,10 +164,11 @@ The executable will be created in `_build_/dist/`.
 ### First Launch
 1. On first launch, open **Settings** (Menu → Settings)
 2. Specify the path to your audiobook library
-3. Click **"Scan library"** to index your audiobooks (missing ffmpeg will be downloaded automatically)
-4. (Optional) Install ffprobe via **"Check/Update ffprobe"** for better metadata support
+3. Click **"Scan library"** to index your audiobooks:
+   - **Windows**: Missing `ffmpeg.exe` / `ffprobe.exe` are downloaded automatically into `_internal/resources/bin/` (or you can install `ffprobe` via **"Check/Update ffprobe"**).
+   - **Linux**: Uses system `ffmpeg` and `ffprobe` (`sudo apt install ffmpeg`).
 
-> If the automatic download fails, you can download `ffmpeg-release-essentials.zip` from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), extract `ffmpeg.exe` and `ffprobe.exe`, and place them as follows:
+> **Windows manual FFmpeg setup:** If the automatic download fails, you can download `ffmpeg-release-essentials.zip` from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), extract `ffmpeg.exe` and `ffprobe.exe`, and place them as follows:
 > ```text
 > SP Audiobook Player/
 > ├── SP Audiobook Player.exe
@@ -239,7 +249,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 - **Поддержка форматов**: Воспроизведение MP3, M4A, M4B, OGG, FLAC, WAV, OPUS, APE, плейлистов M3U/M3U8 и CUE.
 - **Аудиодвижок**: Высокое качество звука на базе BASS и независимое изменение тона (±12 полутонов).
 - **Регулировка скорости**: Изменение темпа воспроизведения от 0.50× до 3.00× с шагом 0.05×.
-- **Навигация**: Быстрый переход по трекам, шаг 10/60 секунд и управление из панели задач Windows.
+- **Навигация**: Быстрый переход по трекам, шаг 10/60 секунд и управление из панели задач (Windows).
 - **Визуализатор**: Спектр звука в реальном времени прямо на кнопке воспроизведения.
 
 ### Управление библиотекой
@@ -256,7 +266,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 - **Умная перемотка**: Автоматический откат назад после паузы для восстановления контекста.
 
 ### Улучшение голоса и аудио
-- **Очистка речи**: Встроенный De-Esser (борьба со свистом), шумоподавление и компрессор динамического диапазона.
+- **Очистка речи**: Встроенный De-Esser (борьба со свистом), шумоподавление **RNNoise** (Windows VST и Linux LADSPA-мост) и компрессор динамического диапазона.
 - **Усиление звука**: Увеличение громкости тихих записей до 400%.
 - **Моно-сведение**: Сведение стереоканалов в моно для удобного прослушивания с одним наушником.
 
@@ -285,7 +295,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 | **Поверх всех окон** | `T` |
 
 > [!NOTE]
-> Мультимедийные клавиши (`Play`, `Pause`, `Stop`, `Next`, `Prev`) являются **глобальными** и работают, даже когда приложение свёрнуто или находится не в фокусе.
+> Мультимедийные клавиши (`Play`, `Pause`, `Stop`, `Next`, `Prev`) на **Windows** являются **глобальными** и работают, даже когда приложение свёрнуто или находится не в фокусе.
 
 
 ## Установка
@@ -331,29 +341,38 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 ### Предварительные условия
 - Python 3.8+
 - Git
+- **Системные зависимости для Linux (`x86_64`):**
+  ```bash
+  sudo apt install -y python3-venv python3-dev libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libpulse0 ffmpeg
+  ```
 
 ### 1. Клонирование и настройка
 ```bash
-git clone https://github.com/yourusername/SPAudiobookPlayer.git
+git clone https://github.com/SPluzh/SPAudiobookPlayer.git
 cd SPAudiobookPlayer
 pip install -r requirements.txt
 ```
 
 ### 2. Запуск приложения
 ```bash
-python main.py
+python src/main.py
 ```
 
-### 3. Сборка EXE (опционально)
-Для создания автономного исполняемого файла:
-```bash
-cd _build_
-__build.bat
-```
-Исполняемый файл будет создан в `_build_/dist/`.
+### 3. Сборка (опционально)
+- **Windows** (автономный EXE через PyInstaller):
+  ```bat
+  cd _build_
+  __build.bat
+  ```
+- **Linux (`x86_64`)** (AppImage + `.tar.gz` или `onedir`):
+  ```bash
+  ./_build_/build_linux.sh appimage
+  # или: ./_build_/build_linux.sh onedir
+  ```
+Артефакты будут созданы в `_build_/dist/`.
 
-> Если автоматическая загрузка не удалась, вы можете скачать `ffmpeg-release-essentials.zip` с сайта [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), извлечь `ffmpeg.exe` и `ffprobe.exe` и разместить их следующим образом:
-> - **Запуск из исходников**: `resources/bin/`
+> **Ручная установка FFmpeg для Windows:** Если автоматическая загрузка не удалась, вы можете скачать `ffmpeg-release-essentials.zip` с сайта [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), извлечь `ffmpeg.exe` и `ffprobe.exe` и разместить их следующим образом:
+> - **Запуск из исходников**: `src/resources/bin/`
 > - **Для собранной версии**:
 > ```text
 > SP Audiobook Player/
@@ -369,10 +388,11 @@ __build.bat
 ### Первый запуск
 1. При первом запуске откройте **Настройки** (Меню → Настройки)
 2. Укажите путь к вашей библиотеке аудиокниг
-3. Нажмите **"Сканировать библиотеку"** для индексации аудиокниг (недостающий ffmpeg будет скачан автоматически)
-4. (Опционально) Установите ffprobe через **"Проверить/Обновить ffprobe"** для лучшей поддержки метаданных
+3. Нажмите **"Сканировать библиотеку"** для индексации аудиокниг:
+   - **Windows**: Недостающие `ffmpeg.exe` / `ffprobe.exe` будут скачаны автоматически в `_internal/resources/bin/` (или установите `ffprobe` через **"Проверить/Обновить ffprobe"**).
+   - **Linux**: Используются системные `ffmpeg` и `ffprobe` (`sudo apt install ffmpeg`).
 
-> Если автоматическая загрузка не удалась, вы можете скачать `ffmpeg-release-essentials.zip` с сайта [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), извлечь `ffmpeg.exe` и `ffprobe.exe` и разместить их следующим образом:
+> **Ручная установка FFmpeg (Windows):** Если автоматическая загрузка не удалась, вы можете скачать `ffmpeg-release-essentials.zip` с сайта [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), извлечь `ffmpeg.exe` и `ffprobe.exe` и разместить их следующим образом:
 > ```text
 > SP Audiobook Player/
 > ├── SP Audiobook Player.exe

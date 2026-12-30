@@ -1,5 +1,6 @@
 import json
 import logging
+import sys
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QLabel, QHBoxLayout, QPushButton
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint, QTimer, QRect
 from PyQt6.QtGui import QFont, QPalette, QColor
@@ -491,6 +492,10 @@ class TranslationPopup(QFrame):
         if not self.current_original:
             return
 
+        if sys.platform != "win32":
+            self._pronounce_unix(self.current_original)
+            return
+
         if not hasattr(self, "tts"):
             try:
                 import comtypes.client
@@ -518,6 +523,33 @@ class TranslationPopup(QFrame):
                 self.tts.Speak(self.current_original, 3)
             except Exception as e:
                 logging.error(f"Error during speech synthesis: {e}")
+
+    def _pronounce_unix(self, text: str):
+        """Pronounce text on Linux/Unix using espeak-ng, espeak, or spd-say."""
+        import re
+        import shutil
+        import subprocess
+
+        lang = "ru" if re.search(r'[\u0400-\u04FF]', text) else "en"
+        try:
+            for binary in ("espeak-ng", "espeak"):
+                exe = shutil.which(binary)
+                if exe:
+                    subprocess.Popen(
+                        [exe, "-v", lang, "--", text],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    return
+            spd_say = shutil.which("spd-say")
+            if spd_say:
+                subprocess.Popen(
+                    [spd_say, "-l", lang, "--", text],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+        except Exception as e:
+            logging.error(f"Error during Unix speech synthesis: {e}")
 
     def position_popup(self, anchor_pos):
         """Move the popup to be centered horizontally above the anchor point."""

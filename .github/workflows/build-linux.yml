@@ -1,0 +1,73 @@
+name: Build Linux AppImage
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3-venv python3-dev \
+            libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libpulse0 \
+            ffmpeg gcc file
+
+      - name: Create virtual environment and install dependencies
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build RNNoise LADSPA bridge
+        run: |
+          chmod +x _build_/linux/rnnoise/build_bridge.sh
+          ./_build_/linux/rnnoise/build_bridge.sh
+
+      - name: Run tests and translation check
+        run: |
+          . .venv/bin/activate
+          QT_QPA_PLATFORM=offscreen pytest
+          python tests/check_translations.py
+
+      - name: Build AppImage and tar.gz
+        run: |
+          chmod +x _build_/build_linux.sh _build_/linux/AppRun
+          ./_build_/build_linux.sh appimage
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SPAudiobookPlayer-linux-x86_64
+          path: |
+            _build_/dist/*.AppImage
+            _build_/dist/*.AppImage.sha256
+            _build_/dist/*.tar.gz
+            _build_/dist/*.tar.gz.sha256
+
+      - name: Attach artifacts to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            _build_/dist/*.AppImage
+            _build_/dist/*.AppImage.sha256
+            _build_/dist/*.tar.gz
+            _build_/dist/*.tar.gz.sha256

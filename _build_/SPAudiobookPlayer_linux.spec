@@ -18,6 +18,7 @@ a = Analysis(
     ],
     hiddenimports=[
         'single_instance',
+        'mpris_service',
         'scanner',
         'updater',
         'update_dialog',
