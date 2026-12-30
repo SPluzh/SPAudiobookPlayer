@@ -141,6 +141,7 @@
         "compressor": "Compresseur",
         "tooltip_compressor": "Compresseur : normalise le volume",
         "tooltip_noise_suppression": "Suppression de bruit (RNNoise). Clic droit : paramètres VAD",
+        "tooltip_noise_suppression_windows_only": "Suppression du bruit (RNNoise) - Windows VST uniquement",
         "btn_pitch": "Pitch",
         "tooltip_pitch": "Changement de pitch. Clic droit : Paramètres",
         "pitch_label": "st",

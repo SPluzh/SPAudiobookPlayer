@@ -29,8 +29,7 @@ tar --exclude="src/resources/bin/*.dll" ^
     --exclude=".git" ^
     --exclude="_build_/build" ^
     --exclude="_build_/dist" ^
-    -C "%REPO_ROOT%" -cf - src tests requirements.txt _build_/SPAudiobookPlayer_linux.spec _build_/build_linux.sh _build_/run_linux.sh _build_/linux | ^
-    ssh %VM_HOST% "tar -C %VM_DIR% -xf -"
+    -C "%REPO_ROOT%" -cf - src tests requirements.txt _build_/SPAudiobookPlayer_linux.spec _build_/build_linux.sh _build_/run_linux.sh _build_/linux | ssh %VM_HOST% "tar -C %VM_DIR% -xf -"
 if errorlevel 1 (
     echo [ERROR] File sync failed.
     exit /b 1
@@ -42,14 +41,14 @@ if errorlevel 1 exit /b 1
 
 if /I "%MODE%"=="test" (
     echo === Running pytest and translation checks on VM ===
-    ssh %VM_HOST% "cd %VM_DIR% && source .venv/bin/activate && QT_QPA_PLATFORM=offscreen pytest && python tests/check_translations.py"
-    exit /b %errorlevel%
+    ssh %VM_HOST% "cd %VM_DIR% && . .venv/bin/activate && QT_QPA_PLATFORM=offscreen pytest && python tests/check_translations.py"
+    exit /b !errorlevel!
 )
 
 if /I "%MODE%"=="run" (
     echo === Launching GUI on VM ===
     ssh %VM_HOST% "%VM_DIR%/_build_/run_linux.sh"
-    exit /b %errorlevel%
+    exit /b !errorlevel!
 )
 
 if /I "%MODE%"=="appimage" (
@@ -59,8 +58,8 @@ if /I "%MODE%"=="appimage" (
 
     if not exist "%SCRIPT_DIR%dist" mkdir "%SCRIPT_DIR%dist"
     echo === Downloading artifacts to %SCRIPT_DIR%dist ===
-    scp "%VM_HOST%:%VM_DIR%/_build_/dist/*.AppImage" "%VM_HOST%:%VM_DIR%/_build_/dist/*.AppImage.sha256" "%VM_HOST%:%VM_DIR%/_build_/dist/*.tar.gz" "%VM_HOST%:%VM_DIR%/_build_/dist/*.tar.gz.sha256" "%SCRIPT_DIR%dist\"
-    exit /b %errorlevel%
+    scp "%VM_HOST%:%VM_DIR%/_build_/dist/*.AppImage" "%VM_HOST%:%VM_DIR%/_build_/dist/*.AppImage.sha256" "%VM_HOST%:%VM_DIR%/_build_/dist/*.tar.gz" "%VM_HOST%:%VM_DIR%/_build_/dist/*.tar.gz.sha256" "%SCRIPT_DIR%dist"
+    exit /b !errorlevel!
 )
 
 echo === Building PyInstaller onedir on VM ===

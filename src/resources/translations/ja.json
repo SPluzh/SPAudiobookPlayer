@@ -141,6 +141,7 @@
         "compressor": "コンプレッサー",
         "tooltip_compressor": "コンプレッサー: 音量を均一化する",
         "tooltip_noise_suppression": "ノイズ除去 (RNNoise)。右クリックでVAD設定",
+        "tooltip_noise_suppression_windows_only": "ノイズ抑制 (RNNoise) - Windows VST 専用",
         "btn_pitch": "ピッチ",
         "tooltip_pitch": "ピッチシフト。右クリック：設定",
         "pitch_label": "st",

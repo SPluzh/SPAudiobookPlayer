@@ -141,6 +141,7 @@
         "compressor": "कंप्रेसर",
         "tooltip_compressor": "कंप्रेसर: वॉल्यूम स्तर को सामान्य करता है",
         "tooltip_noise_suppression": "शोर दमन (RNNoise)। RMB: VAD सेटिंग्स",
+        "tooltip_noise_suppression_windows_only": "शोर दमन (RNNoise) - केवल Windows VST",
         "btn_pitch": "पिच",
         "tooltip_pitch": "पिच शिफ्ट। RMB: सेटिंग्स",
         "pitch_label": "st",

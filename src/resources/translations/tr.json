@@ -141,6 +141,7 @@
         "compressor": "Kompresör",
         "tooltip_compressor": "Kompresör: Ses seviyelerini normalleştirir",
         "tooltip_noise_suppression": "Gürültü Bastırma (RNNoise). Sağ Tık: VAD ayarları",
+        "tooltip_noise_suppression_windows_only": "Gürültü Bastırma (RNNoise) - yalnızca Windows VST",
         "btn_pitch": "Perde",
         "tooltip_pitch": "Perde Kaydırma. Sağ Tık: Ayarlar",
         "pitch_label": "st",

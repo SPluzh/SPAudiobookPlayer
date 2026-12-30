@@ -82,7 +82,6 @@ class TestStorageModesAndMigration:
         local_app_data.mkdir(parents=True)
 
         monkeypatch.setattr(utils.sys, "platform", "win32")
-        monkeypatch.setattr(utils.sys, "platform", "win32")
         monkeypatch.setattr(utils, "get_base_path", lambda: base_dir)
         monkeypatch.setattr(utils, "is_dir_writable", lambda p: False)
         monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
@@ -117,7 +116,6 @@ class TestStorageModesAndMigration:
         cover_file.parent.mkdir(parents=True)
         cover_file.write_bytes(b"jpg")
 
-        monkeypatch.setattr(utils.sys, "platform", "win32")
         monkeypatch.setattr(utils.sys, "platform", "win32")
         monkeypatch.setattr(utils, "get_base_path", lambda: base_dir)
         monkeypatch.setattr(utils, "is_dir_writable", lambda p: False)

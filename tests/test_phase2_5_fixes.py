@@ -1,5 +1,6 @@
 """Phase 2.5 regression tests: fixes from review of Phases 1 and 2."""
 
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -58,7 +59,7 @@ class TestDatabaseRelativeUpdateExtension:
                 INSERT INTO audiobooks (path, parent_path, name, root_path, is_folder, is_available, codec, container)
                 VALUES (?, ?, ?, ?, 0, 1, 'mp3', 'mp3')
                 """,
-                ("Author2\\BookB", "Author2", "BookB", str(root2)),
+                (os.path.join("Author2", "BookB"), "Author2", "BookB", str(root2)),
             )
             book2_id = c.lastrowid
 
@@ -67,14 +68,14 @@ class TestDatabaseRelativeUpdateExtension:
                 INSERT INTO audiobook_files (audiobook_id, file_path, file_name, track_number, duration)
                 VALUES (?, ?, ?, 0, 100.0)
                 """,
-                (book1_id, "Author1\\BookA\\01.mp3", "01.mp3"),
+                (book1_id, os.path.join("Author1", "BookA", "01.mp3"), "01.mp3"),
             )
             c.execute(
                 """
                 INSERT INTO audiobook_files (audiobook_id, file_path, file_name, track_number, duration)
                 VALUES (?, ?, ?, 0, 100.0)
                 """,
-                (book2_id, "Author2\\BookB\\01.mp3", "01.mp3"),
+                (book2_id, os.path.join("Author2", "BookB", "01.mp3"), "01.mp3"),
             )
             c.execute(
                 """
@@ -101,10 +102,10 @@ class TestDatabaseRelativeUpdateExtension:
         with sqlite3.connect(db_path) as conn:
             c = conn.cursor()
             c.execute("SELECT file_path, file_name FROM audiobook_files WHERE audiobook_id = ?", (book1_id,))
-            assert c.fetchone() == ("Author1\\BookA\\01.opus", "01.opus")
+            assert c.fetchone() == (os.path.join("Author1", "BookA", "01.opus"), "01.opus")
 
             c.execute("SELECT file_path, file_name FROM audiobook_files WHERE audiobook_id = ?", (book2_id,))
-            assert c.fetchone() == ("Author2\\BookB\\01.mp3", "01.mp3")
+            assert c.fetchone() == (os.path.join("Author2", "BookB", "01.mp3"), "01.mp3")
 
             c.execute("SELECT file_name FROM bookmarks WHERE audiobook_id = ?", (book1_id,))
             assert c.fetchone() == ("01.opus",)
@@ -183,15 +184,17 @@ class TestScannerMissingRootsAndLikeEscape:
         (root / "BookA1").mkdir(parents=True)
         (root / "BookA1" / "01.mp3").write_bytes(b"ID3" + b"\x00" * 32)
 
+        p_sub1 = os.path.join("Book_1", "Sub")
+        p_sub2 = os.path.join("BookA1", "Sub")
         with sqlite3.connect(db_path) as conn:
             c = conn.cursor()
             c.execute(
-                "INSERT INTO audiobooks (path, parent_path, name, root_path, is_folder, is_available) VALUES ('Book_1\\Sub', 'Book_1', 'Sub', ?, 0, 1)",
-                (str(root),),
+                "INSERT INTO audiobooks (path, parent_path, name, root_path, is_folder, is_available) VALUES (?, 'Book_1', 'Sub', ?, 0, 1)",
+                (p_sub1, str(root)),
             )
             c.execute(
-                "INSERT INTO audiobooks (path, parent_path, name, root_path, is_folder, is_available) VALUES ('BookA1\\Sub', 'BookA1', 'Sub', ?, 0, 1)",
-                (str(root),),
+                "INSERT INTO audiobooks (path, parent_path, name, root_path, is_folder, is_available) VALUES (?, 'BookA1', 'Sub', ?, 0, 1)",
+                (p_sub2, str(root)),
             )
             conn.commit()
 
@@ -202,8 +205,8 @@ class TestScannerMissingRootsAndLikeEscape:
             c = conn.cursor()
             c.execute("SELECT path, is_available FROM audiobooks ORDER BY path")
             rows = dict(c.fetchall())
-            assert rows["Book_1\\Sub"] == 0
-            assert rows["BookA1\\Sub"] == 1
+            assert rows[p_sub1] == 0
+            assert rows[p_sub2] == 1
 
 
 class TestUpdaterAndDialogs:

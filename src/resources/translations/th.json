@@ -159,6 +159,7 @@
         "compressor": "ตัวบีบอัด (Compressor)",
         "tooltip_compressor": "Compressor: ปรับระดับเสียงให้เท่ากัน",
         "tooltip_noise_suppression": "ลดเสียงรบกวน (RNNoise) คลิกขวา: ตั้งค่า VAD",
+        "tooltip_noise_suppression_windows_only": "ลดเสียงรบกวน (RNNoise) - เฉพาะ Windows VST",
         "btn_pitch": "ระดับเสียงกลาง",
         "tooltip_pitch": "ปรับระดับเสียง (Pitch) คลิกขวา: ตั้งค่า",
         "pitch_label": "st",

@@ -141,6 +141,7 @@
         "compressor": "컴프레서",
         "tooltip_compressor": "컴프레서: 음량 레벨 정규화",
         "tooltip_noise_suppression": "노이즈 억제 (RNNoise). 우클릭: VAD 설정",
+        "tooltip_noise_suppression_windows_only": "노이즈 억제 (RNNoise) - Windows VST 전용",
         "btn_pitch": "피치",
         "tooltip_pitch": "피치 시프트. 우클릭: 설정",
         "pitch_label": "st",

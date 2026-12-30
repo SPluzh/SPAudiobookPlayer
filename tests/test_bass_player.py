@@ -1,5 +1,6 @@
 """Characterization tests for BassPlayer (Section 3.0 Safety Net)."""
 
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -204,6 +205,7 @@ def test_mono_dsp_attach_and_remove(monkeypatch):
     assert player.mono_enabled is False
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows VST only")
 def test_vst_noise_suppression_attach_and_remove(tmp_path, monkeypatch):
     player = _make_player(monkeypatch)
     vst_dir = tmp_path / "vst"
@@ -218,6 +220,7 @@ def test_vst_noise_suppression_attach_and_remove(tmp_path, monkeypatch):
         BASS_VST_GetParamCount=MagicMock(return_value=4),
     ), raising=False)
 
+    player.has_vst = True
     player.noise_suppression_enabled = True
     player.apply_noise_suppression()
     assert player.noise_suppression_handle == 777

@@ -159,6 +159,7 @@
         "compressor": "Kompresor",
         "tooltip_compressor": "Kompresor: menormalkan level volume",
         "tooltip_noise_suppression": "Peredam Kebisingan (RNNoise). RMB: Pengaturan VAD",
+        "tooltip_noise_suppression_windows_only": "Peredam Kebisingan (RNNoise) - hanya Windows VST",
         "btn_pitch": "Pitch",
         "tooltip_pitch": "Pergeseran Nada (Pitch). RMB: Pengaturan",
         "pitch_label": "st",

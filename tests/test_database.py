@@ -312,32 +312,41 @@ def test_metadata_get_and_update(tmp_path):
 
 
 def test_delete_folder_recursive(tmp_path):
+    import os
     db_path = tmp_path / "test.db"
     init_database(db_path)
     db = DatabaseManager(db_path)
+    p1 = os.path.join("Author", "Book1")
+    p2 = os.path.join("Other", "Book2")
     _seed_book(db_path, path="Author", name="Author", is_folder=1)
-    _seed_book(db_path, path="Author\\Book1", name="Book1", is_folder=0)
-    _seed_book(db_path, path="Other\\Book2", name="Book2", is_folder=0)
+    _seed_book(db_path, path=p1, name="Book1", is_folder=0)
+    _seed_book(db_path, path=p2, name="Book2", is_folder=0)
 
     db.delete_folder("Author")
-    assert db.get_audiobook_by_path("Author\\Book1") is None
-    assert db.get_audiobook_by_path("Other\\Book2") is not None
+    assert db.get_audiobook_by_path(p1) is None
+    assert db.get_audiobook_by_path(p2) is not None
 
 
 def test_relocate_root_and_delete_by_root(tmp_path):
+    import os
     db_path = tmp_path / "test.db"
     init_database(db_path)
     db = DatabaseManager(db_path)
-    _seed_book(db_path, path="A\\B1", name="B1", is_folder=0, root_path="D:\\OldLib")
-    _seed_book(db_path, path="A\\B2", name="B2", is_folder=0, root_path="E:\\KeepLib")
+    old_lib = str(tmp_path / "OldLib")
+    keep_lib = str(tmp_path / "KeepLib")
+    new_lib = str(tmp_path / "NewLib")
+    b1 = os.path.join("A", "B1")
+    b2 = os.path.join("A", "B2")
+    _seed_book(db_path, path=b1, name="B1", is_folder=0, root_path=old_lib)
+    _seed_book(db_path, path=b2, name="B2", is_folder=0, root_path=keep_lib)
 
-    moved = db.relocate_root("D:\\OldLib", "F:\\NewLib")
+    moved = db.relocate_root(old_lib, new_lib)
     assert moved == 1
-    assert "F:\\NewLib" in db.get_all_roots()
+    assert new_lib in db.get_all_roots()
 
-    db.delete_audiobooks_by_root("F:\\NewLib")
-    assert db.get_audiobook_by_path("A\\B1") is None
-    assert db.get_audiobook_by_path("A\\B2") is not None
+    db.delete_audiobooks_by_root(new_lib)
+    assert db.get_audiobook_by_path(b1) is None
+    assert db.get_audiobook_by_path(b2) is not None
 
 
 def test_load_audiobooks_from_db_filters(tmp_path):

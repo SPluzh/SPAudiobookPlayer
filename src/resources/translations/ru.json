@@ -161,6 +161,7 @@
         "compressor": "Компрессор",
         "tooltip_compressor": "Компрессор: выравнивание уровня громкости",
         "tooltip_noise_suppression": "Шумоподавление (RNNoise). ПКМ: настройки VAD",
+        "tooltip_noise_suppression_windows_only": "Шумоподавление (RNNoise) - только Windows VST",
         "btn_pitch": "Тон",
         "tooltip_pitch": "Изменение тональности (Питч). ПКМ: настройки",
         "pitch_label": "st",

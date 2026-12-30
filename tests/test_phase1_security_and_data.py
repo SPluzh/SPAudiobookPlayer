@@ -3,6 +3,7 @@
 from contextlib import closing
 import io
 import json
+import os
 import sqlite3
 import ssl
 import sys
@@ -59,6 +60,7 @@ class TestUpdaterSecurity:
 
         monkeypatch.setattr(updater, "_urlopen_with_retry", lambda req: payload)
         monkeypatch.setattr(updater, "get_current_version", lambda: "1.0.0")
+        monkeypatch.setattr(updater, "can_auto_update", lambda: True)
 
         res = updater._check_via_releases_api()
         assert res.update_available is False
@@ -230,13 +232,14 @@ class TestDatabaseSecurityAndIntegrity:
     def test_delete_folder_escapes_like_wildcards(self, tmp_path):
         temp_db = tmp_path / "test.db"
         db = DatabaseManager(temp_db)
+        sep = os.sep
         with closing(sqlite3.connect(temp_db)) as conn:
             conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (1, 'Book_1', 'Book_1', 1)")
-            conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (2, 'Book_1\\ch1', 'ch1', 0)")
+            conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (2, ?, 'ch1', 0)", (f"Book_1{sep}ch1",))
             conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (3, 'BookA1', 'BookA1', 1)")
-            conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (4, 'BookA1\\ch1', 'ch1', 0)")
+            conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (4, ?, 'ch1', 0)", (f"BookA1{sep}ch1",))
             conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (5, '100%', '100%', 1)")
-            conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (6, '1000\\ch1', 'ch1', 0)")
+            conn.execute("INSERT INTO audiobooks (id, path, name, is_folder) VALUES (6, ?, 'ch1', 0)", (f"1000{sep}ch1",))
             conn.commit()
 
         db.delete_folder("Book_1")
@@ -246,11 +249,11 @@ class TestDatabaseSecurityAndIntegrity:
             remaining = {r[0] for r in conn.execute("SELECT path FROM audiobooks").fetchall()}
 
         assert "Book_1" not in remaining
-        assert "Book_1\\ch1" not in remaining
+        assert f"Book_1{sep}ch1" not in remaining
         assert "100%" not in remaining
         assert "BookA1" in remaining
-        assert "BookA1\\ch1" in remaining
-        assert "1000\\ch1" in remaining
+        assert f"BookA1{sep}ch1" in remaining
+        assert f"1000{sep}ch1" in remaining
 
     def test_audiobook_covers_migration_handles_null_cached_cover(self, tmp_path):
         temp_db = tmp_path / "test.db"

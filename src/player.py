@@ -2050,7 +2050,12 @@ class PlayerWidget(QWidget):
         self.compressor_btn.setToolTip(tr("player.tooltip_compressor"))
         
         self.noise_suppression_btn.setText(tr("player.btn_noise_suppression"))
-        self.noise_suppression_btn.setToolTip(tr("player.tooltip_noise_suppression"))
+        if self.noise_suppression_btn.isEnabled():
+            self.noise_suppression_btn.setToolTip(tr("player.tooltip_noise_suppression"))
+        else:
+            self.noise_suppression_btn.setToolTip(
+                tr("player.tooltip_noise_suppression_windows_only")
+            )
         
         self.pitch_btn.setText(tr("player.btn_pitch"))
         self.pitch_btn.setToolTip(tr("player.tooltip_pitch"))

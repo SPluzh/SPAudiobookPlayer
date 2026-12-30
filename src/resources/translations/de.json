@@ -141,6 +141,7 @@
         "compressor": "Kompressor",
         "tooltip_compressor": "Kompressor: Normalisiert die Lautstärke",
         "tooltip_noise_suppression": "Rauschunterdrückung (RNNoise). Rechtsklick: VAD-Einstellungen",
+        "tooltip_noise_suppression_windows_only": "Rauschunterdrückung (RNNoise) - nur Windows VST",
         "btn_pitch": "Pitch",
         "tooltip_pitch": "Tonhöhenverschiebung. Rechtsklick: Einstellungen",
         "pitch_label": "st",

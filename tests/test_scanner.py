@@ -1,3 +1,4 @@
+import sys
 import pytest
 from scanner import AudiobookScanner
 
@@ -1085,6 +1086,7 @@ class TestCoverForcedUpdateOnRescan:
 class TestM3UNetworkAndUNCPaths:
     """Tests for M3U playlists with mapped network drives, UNC paths, external paths, and error resilience"""
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows mapped drive / UNC path semantics")
     def test_safe_relative_path_mapped_drive_vs_unc(self, monkeypatch):
         from pathlib import Path
         import os

@@ -141,6 +141,7 @@
         "compressor": "Compressor",
         "tooltip_compressor": "Compressor: normaliza os níveis de volume",
         "tooltip_noise_suppression": "Supressão de Ruído (RNNoise). Botão direito: configurações VAD",
+        "tooltip_noise_suppression_windows_only": "Supressão de ruído (RNNoise) - apenas Windows VST",
         "btn_pitch": "Tom",
         "tooltip_pitch": "Alteração de Tom. Botão direito: Configurações",
         "pitch_label": "st",

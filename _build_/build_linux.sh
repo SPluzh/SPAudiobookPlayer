@@ -19,6 +19,7 @@ echo "=== Building SP Audiobook Player v${VERSION} (mode: ${MODE}) ==="
 cd "$SCRIPT_DIR"
 
 rm -rf build dist/SPAudiobookPlayer dist/AppDir
+rm -f dist/*.AppImage* dist/*.tar.gz*
 pyinstaller --noconfirm --clean SPAudiobookPlayer_linux.spec
 
 if [ "$MODE" = "onedir" ]; then

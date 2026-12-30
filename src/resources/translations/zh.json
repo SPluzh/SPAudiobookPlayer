@@ -141,6 +141,7 @@
         "compressor": "压缩器",
         "tooltip_compressor": "压缩器：标准化音量水平",
         "tooltip_noise_suppression": "降噪 (RNNoise)。右键：VAD 设置",
+        "tooltip_noise_suppression_windows_only": "降噪 (RNNoise) - 仅限 Windows VST",
         "btn_pitch": "音调",
         "tooltip_pitch": "移调。右键：设置",
         "pitch_label": "st",

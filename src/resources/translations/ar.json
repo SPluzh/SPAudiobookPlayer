@@ -141,6 +141,7 @@
         "compressor": "ضاغط",
         "tooltip_compressor": "ضاغط: تطبيع مستويات الصوت",
         "tooltip_noise_suppression": "قمع الضوضاء (RNNoise). انقر بزر الماوس الأيمن: إعدادات VAD",
+        "tooltip_noise_suppression_windows_only": "تقليل الضوضاء (RNNoise) - Windows VST فقط",
         "btn_pitch": "الطبقة",
         "tooltip_pitch": "تغيير الطبقة. انقر بزر الماوس الأيمن: الإعدادات",
         "pitch_label": "st",

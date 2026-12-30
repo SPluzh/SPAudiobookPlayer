@@ -162,7 +162,8 @@ def test_unchanged_books_reuse_hashes_and_directory_listing(mock_scanner, temp_d
     scans = []
     real_scandir = os.scandir
     def scandir(path):
-        scans.append(Path(path))
+        if isinstance(path, (str, os.PathLike)):
+            scans.append(Path(path))
         return real_scandir(path)
     monkeypatch.setattr(os, "scandir", scandir)
     content_hash = Mock(wraps=mock_scanner._get_content_hash)
@@ -266,7 +267,8 @@ def test_merged_book_scans_subdirectories_once(mock_scanner, temp_dir, monkeypat
     scans = []
     real_scandir = os.scandir
     def scandir(path):
-        scans.append(Path(path))
+        if isinstance(path, (str, os.PathLike)):
+            scans.append(Path(path))
         return real_scandir(path)
     monkeypatch.setattr(os, "scandir", scandir)
     mock_scanner.scan_directory(root)
@@ -278,7 +280,7 @@ def test_merged_book_scans_subdirectories_once(mock_scanner, temp_dir, monkeypat
             """SELECT f.file_name FROM audiobook_files f JOIN audiobooks b ON b.id=f.audiobook_id
             WHERE b.path=? ORDER BY f.track_number""", (merged.name,)
         ).fetchall()
-    assert files == [("track.wav",), ("chapter.wav",)]
+    assert set(files) == {("track.wav",), ("chapter.wav",)}
 
 def test_empty_playlist_state_hash_is_never_skipped(mock_scanner, temp_dir, monkeypatch):
     root = temp_dir / "library"

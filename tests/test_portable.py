@@ -104,8 +104,8 @@ class TestDatabasePortableAndRelocation:
         db_file = tmp_path / "test.db"
         init_database(db_file, log_func=None)
 
-        legacy_abs = str(Path("D:/OldPC/_internal/data/extracted_covers/book1.jpg"))
-        external_abs = str(Path("E:/CustomCovers/other.jpg"))
+        legacy_abs = str(tmp_path / "OldPC" / "_internal" / "data" / "extracted_covers" / "book1.jpg")
+        external_abs = str(tmp_path / "CustomCovers" / "other.jpg")
 
         with sqlite3.connect(db_file) as conn:
             c = conn.cursor()

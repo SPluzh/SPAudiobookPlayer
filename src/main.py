@@ -529,7 +529,6 @@ class AudiobookPlayerWindow(QMainWindow):
         # Set initial states
         self.player_widget.id3_btn.setChecked(self.show_id3)
         self.player_widget.auto_rewind_btn.setChecked(self.auto_rewind)
-        self.deesser_btn_checked = self.deesser_enabled
         self.player_widget.deesser_btn.setChecked(self.deesser_enabled)
         self.player_widget.compressor_btn.setChecked(self.compressor_enabled)
         if getattr(self.player, "has_vst", False):
@@ -540,7 +539,7 @@ class AudiobookPlayerWindow(QMainWindow):
             self.player_widget.noise_suppression_btn.setChecked(False)
             self.player_widget.noise_suppression_btn.setEnabled(False)
             self.player_widget.noise_suppression_btn.setToolTip(
-                f"{tr('player.tooltip_noise_suppression')} (Windows VST only)"
+                tr("player.tooltip_noise_suppression_windows_only")
             )
         self.player_widget.pitch_btn.setChecked(self.pitch_enabled)
         self.player_widget.mono_btn.setChecked(self.mono_enabled)

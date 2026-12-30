@@ -159,6 +159,7 @@
         "compressor": "Bộ nén (Compressor)",
         "tooltip_compressor": "Compressor: cân bằng mức âm lượng",
         "tooltip_noise_suppression": "Khử nhiễu (RNNoise). RMB: Cài đặt VAD",
+        "tooltip_noise_suppression_windows_only": "Khử tiếng ồn (RNNoise) - chỉ Windows VST",
         "btn_pitch": "Cao độ",
         "tooltip_pitch": "Thay đổi cao độ. RMB: Cài đặt",
         "pitch_label": "st",

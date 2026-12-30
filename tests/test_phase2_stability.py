@@ -2,7 +2,6 @@
 
 import ast
 import ctypes
-from ctypes import wintypes
 import io
 import sqlite3
 import sys
@@ -310,6 +309,7 @@ class TestCtypesX64ABI:
     def test_win32_ctypes_argtypes_defined(self):
         if sys.platform != "win32":
             pytest.skip("Windows-only")
+        from ctypes import wintypes
 
         # single_instance.py should configure kernel32 with use_last_error=True and explicit argtypes
         si_src = Path(single_instance.__file__).read_text(encoding="utf-8")
@@ -352,6 +352,7 @@ class TestCtypesX64ABI:
     def test_taskbar_load_and_destroy_hicon_calls(self, tmp_path):
         if sys.platform != "win32" or not taskbar_progress.COMTYPES_AVAILABLE:
             pytest.skip("Windows/comtypes only")
+        from ctypes import wintypes
         icons_dir = tmp_path / "icons"
         icons_dir.mkdir()
         (icons_dir / "play.ico").write_bytes(b"\x00\x00\x01\x00")

@@ -7,3 +7,4 @@ pytest>=7.0.0
 pytest-mock>=3.10.0
 duckduckgo_search>=8.0.0
 ddgs>=9.0.0
+beautifulsoup4>=4.12.0

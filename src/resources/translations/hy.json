@@ -159,6 +159,7 @@
         "compressor": "Կոմպրեսոր",
         "tooltip_compressor": "Կոմպրեսոր՝ ձայնի մակարդակների կարգավորում",
         "tooltip_noise_suppression": "Աղմուկի ճնշում (RNNoise): RMB՝ VAD կարգավորումներ",
+        "tooltip_noise_suppression_windows_only": "Աղմուկի ճնշում (RNNoise) - միայն Windows VST",
         "btn_pitch": "Տոն",
         "tooltip_pitch": "Տոնայնության փոփոխություն: RMB՝ Կարգավորումներ",
         "pitch_label": "կտ",
