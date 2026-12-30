@@ -1096,6 +1096,91 @@ QDialog {
     border-radius: 3px;
 }
 
+/* File dialog (non-native QFileDialog on Linux / fallback) */
+QFileDialog {
+    background-color: @bg-main;
+    color: @text;
+}
+
+QFileDialog QLabel {
+    color: @text;
+    background-color: transparent;
+}
+
+QFileDialog QAbstractItemView,
+QFileDialog QListView,
+QFileDialog QTreeView {
+    background-color: @bg-dark;
+    alternate-background-color: @bg-focus;
+    color: @text;
+    border: 1px solid @border;
+    border-radius: 3px;
+    selection-background-color: @accent;
+    selection-color: @text-bright;
+    outline: none;
+}
+
+QFileDialog QListView::item,
+QFileDialog QTreeView::item {
+    color: @text;
+    padding: 3px 6px;
+}
+
+QFileDialog QListView::item:hover,
+QFileDialog QTreeView::item:hover {
+    background-color: @bg-hover;
+    color: @text-bright;
+}
+
+QFileDialog QListView::item:selected,
+QFileDialog QTreeView::item:selected {
+    background-color: @accent;
+    color: @text-bright;
+}
+
+QFileDialog QHeaderView {
+    background-color: @bg-main;
+    color: @text;
+    border: none;
+}
+
+QFileDialog QHeaderView::section {
+    background-color: @bg-main;
+    color: @text;
+    padding: 4px 6px;
+    border: none;
+    border-right: 1px solid @border;
+    border-bottom: 1px solid @border;
+}
+
+QFileDialog QHeaderView::section:hover {
+    background-color: @bg-hover;
+    color: @text-bright;
+}
+
+QFileDialog QToolButton {
+    background-color: @bg-dark;
+    color: @text;
+    border: 1px solid @border;
+    border-radius: 3px;
+    padding: 4px;
+}
+
+QFileDialog QToolButton:hover {
+    background-color: @bg-hover;
+    border-color: @accent;
+}
+
+QFileDialog QToolButton:pressed,
+QFileDialog QToolButton:checked {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+QFileDialog QSplitter::handle {
+    background-color: @bg-main;
+}
+
 /* Appearance dialog hex color inputs */
 QLineEdit#accentHexInput,
 QLineEdit#windowHexInput,

@@ -57,6 +57,7 @@ import queue
 from PyQt6.QtGui import (
     QIcon,
     QAction,
+    QDesktopServices,
     QPixmap,
     QBrush,
     QColor,
@@ -2883,7 +2884,15 @@ class LibraryWidget(QWidget):
                 elif sys.platform == "darwin":
                     subprocess.run(["open", folder_path_str], check=False)
                 else:
-                    subprocess.run(["xdg-open", folder_path_str], check=False)
+                    try:
+                        subprocess.Popen(
+                            ["xdg-open", folder_path_str],
+                            start_new_session=True,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                    except OSError:
+                        QDesktopServices.openUrl(QUrl.fromLocalFile(folder_path_str))
             else:
                 QMessageBox.warning(
                     self, tr("window.title"), f"Path not found: {folder_path}"

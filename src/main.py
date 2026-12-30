@@ -531,7 +531,7 @@ class AudiobookPlayerWindow(QMainWindow):
         self.player_widget.auto_rewind_btn.setChecked(self.auto_rewind)
         self.player_widget.deesser_btn.setChecked(self.deesser_enabled)
         self.player_widget.compressor_btn.setChecked(self.compressor_enabled)
-        if getattr(self.player, "has_vst", False):
+        if getattr(self.player, "has_noise_suppression", getattr(self.player, "has_vst", False)):
             self.player_widget.noise_suppression_btn.setChecked(
                 self.noise_suppression_enabled
             )

@@ -182,3 +182,155 @@ class TestHotkeysAndSingleInstanceNonWindows:
         assert mgr.is_already_running() is False
         assert single_instance.SingleInstanceManager.get_show_message_id("TestApp") == 0
         mgr.cleanup()
+
+
+class TestLinuxRNNoise:
+    def _make_linux_player(self, tmp_path, monkeypatch, with_ladspa: bool = True):
+        import bass_player as bp_mod
+
+        ladspa_file = tmp_path / "librnnoise_ladspa.so"
+        if with_ladspa:
+            ladspa_file.write_bytes(b"ELF")
+
+        bridge = MagicMock()
+        bridge.sp_rnnoise_create.return_value = 0xCAFEBABE
+        bridge.sp_rnnoise_dsp_proc = MagicMock()
+
+        monkeypatch.setattr(bp_mod, "bass_vst", None)
+        monkeypatch.setattr(bp_mod, "rnnoise_bridge", bridge)
+
+        def fake_get_info(chan, info_ptr):
+            info = bp_mod.ctypes.cast(info_ptr, bp_mod.ctypes.POINTER(bp_mod.BASS_CHANNELINFO)).contents
+            info.freq = 48000
+            info.chans = 2
+            return True
+
+        call_order = []
+        def fake_remove_dsp(chan, handle):
+            call_order.append(("remove_dsp", chan, handle))
+            return True
+        def fake_stream_free(chan):
+            call_order.append(("stream_free", chan))
+            return True
+        def fake_destroy(state):
+            call_order.append(("destroy", state))
+
+        bridge.sp_rnnoise_destroy.side_effect = fake_destroy
+
+        monkeypatch.setattr(bp_mod.bass, "BASS_ChannelGetInfo", fake_get_info, raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_ChannelSetDSP", MagicMock(return_value=777), raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_ChannelRemoveDSP", MagicMock(side_effect=fake_remove_dsp), raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_StreamFree", MagicMock(side_effect=fake_stream_free), raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_ChannelSeconds2Bytes", MagicMock(return_value=4000), raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_ChannelGetLength", MagicMock(return_value=10000), raising=False)
+        monkeypatch.setattr(bp_mod.bass, "BASS_ChannelSetPosition", MagicMock(return_value=True), raising=False)
+
+        player = bp_mod.BassPlayer.__new__(bp_mod.BassPlayer)
+        player.initialized = True
+        player.chan = 100
+        player.chan0 = 101
+        player.has_fx = False
+        player._chan_has_fx = False
+        player.has_vst = False
+        player._rnnoise_state = None
+        player._rnnoise_dsp_proc_ref = None
+        player._rnnoise_ladspa_path = str(ladspa_file)
+        player.has_noise_suppression = player.has_vst or (bridge is not None and ladspa_file.exists())
+        player.noise_suppression_enabled = False
+        player.noise_suppression_handle = 0
+        player.vad_threshold = 0.85
+        player.vad_grace_period = 0.25
+        player.vad_retroactive_grace = 0.1
+        player.deesser_handle = 0
+        player.compressor_handle = 0
+        player.mono_dsp_handle = 0
+        player.speed_pos = bp_mod.SPEED_NORMAL
+        player._applied_speed_pos = bp_mod.SPEED_NORMAL
+        player._sync_handle = 0
+        player.temp_file = None
+        player._load_generation = 0
+        player._stream_load_thread = None
+        player._orphaned_threads = []
+        player._all_plugins_loaded = True
+        player.plugins = {}
+        return bp_mod, player, bridge, call_order
+
+    def test_has_noise_suppression_flag(self, tmp_path, monkeypatch):
+        import bass_player as bp_mod
+
+        monkeypatch.setattr(bp_mod, "bass_vst", None)
+        monkeypatch.setattr(bp_mod.bass, "BASS_Init", MagicMock(return_value=False), raising=False)
+        monkeypatch.setattr(bp_mod, "rnnoise_bridge", MagicMock())
+
+        ok_dir = tmp_path / "ok"
+        ladspa_ok = ok_dir / "resources" / "bin" / "linux" / "librnnoise_ladspa.so"
+        ladspa_ok.parent.mkdir(parents=True)
+        ladspa_ok.write_bytes(b"ELF")
+        monkeypatch.setattr(bp_mod, "__file__", str(ok_dir / "bass_player.py"))
+        player_ok = bp_mod.BassPlayer()
+        assert player_ok.has_vst is False
+        assert player_ok.has_noise_suppression is True
+
+        missing_dir = tmp_path / "missing"
+        missing_dir.mkdir(parents=True)
+        monkeypatch.setattr(bp_mod, "__file__", str(missing_dir / "bass_player.py"))
+        player_missing = bp_mod.BassPlayer()
+        assert player_missing.has_noise_suppression is False
+
+        monkeypatch.setattr(bp_mod, "rnnoise_bridge", None)
+        monkeypatch.setattr(bp_mod, "__file__", str(ok_dir / "bass_player.py"))
+        player_no_bridge = bp_mod.BassPlayer()
+        assert player_no_bridge.has_noise_suppression is False
+
+    def test_apply_and_update_vad_params_on_linux(self, tmp_path, monkeypatch):
+        bp_mod, player, bridge, _ = self._make_linux_player(tmp_path, monkeypatch, with_ladspa=True)
+
+        player.set_noise_suppression(True)
+        assert player.noise_suppression_handle == 777
+        assert player._rnnoise_state == 0xCAFEBABE
+        bridge.sp_rnnoise_create.assert_called_once()
+        bridge.sp_rnnoise_set_params.assert_called_with(0xCAFEBABE, 0.85, 0.25, 0.1)
+        bp_mod.bass.BASS_ChannelSetDSP.assert_called_once_with(
+            100, bridge.sp_rnnoise_dsp_proc, 0xCAFEBABE, -1
+        )
+
+        player.set_vad_threshold(0.5)
+        player.set_vad_grace_period(0.4)
+        player.set_retroactive_grace(0.2)
+        assert bridge.sp_rnnoise_set_params.call_args[0] == (0xCAFEBABE, 0.5, 0.4, 0.2)
+
+    def test_set_position_resets_rnnoise_state(self, tmp_path, monkeypatch):
+        _, player, bridge, _ = self._make_linux_player(tmp_path, monkeypatch, with_ladspa=True)
+        player.set_noise_suppression(True)
+
+        assert player.set_position(12.5) is True
+        bridge.sp_rnnoise_reset.assert_called_once_with(0xCAFEBABE)
+
+    @pytest.mark.parametrize("action", ["unload", "free", "load"])
+    def test_cleanup_order_removes_dsp_before_destroy(self, tmp_path, monkeypatch, action):
+        bp_mod, player, _, call_order = self._make_linux_player(tmp_path, monkeypatch, with_ladspa=True)
+        player.set_noise_suppression(True)
+        call_order.clear()
+
+        if action == "unload":
+            player.unload()
+        elif action == "free":
+            monkeypatch.setattr(bp_mod.bass, "BASS_Free", MagicMock(return_value=True), raising=False)
+            player.free()
+        elif action == "load":
+            audio = tmp_path / "book.mp3"
+            audio.write_bytes(b"ID3" + b"\x00" * 16)
+            monkeypatch.setattr(player, "ensure_plugin_for_file", lambda fp: None)
+            monkeypatch.setattr(bp_mod.bass, "BASS_StreamCreateFile", MagicMock(return_value=200), raising=False)
+            monkeypatch.setattr(player, "apply_attributes", lambda: None)
+            monkeypatch.setattr(player, "_invalidate_pending_url_load", lambda: None)
+            monkeypatch.setattr(bp_mod.bass, "BASS_ChannelSetSync", MagicMock(return_value=1), raising=False)
+            player._mono_dsp_callback_ref = MagicMock()
+            player._sync_callback_ref = MagicMock()
+            player.load(str(audio))
+
+        assert call_order[:3] == [
+            ("remove_dsp", 100, 777),
+            ("destroy", 0xCAFEBABE),
+            ("stream_free", 100),
+        ]

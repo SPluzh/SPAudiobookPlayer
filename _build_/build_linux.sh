@@ -21,6 +21,7 @@ cd "$SCRIPT_DIR"
 rm -rf build dist/SPAudiobookPlayer dist/AppDir
 rm -f dist/*.AppImage* dist/*.tar.gz*
 pyinstaller --noconfirm --clean SPAudiobookPlayer_linux.spec
+rm -rf "$SCRIPT_DIR/build/SPAudiobookPlayer_linux"
 
 if [ "$MODE" = "onedir" ]; then
     echo "=== PyInstaller onedir build complete: $SCRIPT_DIR/dist/SPAudiobookPlayer ==="
@@ -38,7 +39,8 @@ APPDIR="$SCRIPT_DIR/dist/AppDir"
 mkdir -p "$APPDIR/usr/bin" \
          "$APPDIR/usr/share/applications" \
          "$APPDIR/usr/share/icons/hicolor/256x256/apps"
-cp -a "$SCRIPT_DIR/dist/SPAudiobookPlayer/." "$APPDIR/usr/bin/"
+mv "$SCRIPT_DIR/dist/SPAudiobookPlayer/"* "$APPDIR/usr/bin/"
+rmdir "$SCRIPT_DIR/dist/SPAudiobookPlayer"
 cp "$SCRIPT_DIR/linux/sp-audiobook-player.desktop" "$APPDIR/sp-audiobook-player.desktop"
 cp "$SCRIPT_DIR/linux/sp-audiobook-player.desktop" "$APPDIR/usr/share/applications/sp-audiobook-player.desktop"
 cp "$SCRIPT_DIR/linux/AppRun" "$APPDIR/AppRun"

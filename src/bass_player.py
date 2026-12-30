@@ -91,11 +91,13 @@ if sys.platform == "win32":
     bass = load_library("resources/bin/bass.dll")
     bass_fx = load_library("resources/bin/bass_fx.dll")
     bass_vst = load_library("resources/bin/bass_vst.dll")
+    rnnoise_bridge = None
 else:
     _BASS_BIN_DIR = "resources/bin/linux"
     bass = load_library("resources/bin/linux/libbass.so", global_symbols=True)
     bass_fx = load_library("resources/bin/linux/libbass_fx.so")
     bass_vst = None
+    rnnoise_bridge = load_library("resources/bin/linux/libsp_rnnoise_bridge.so")
 
 class BASS_BFX_PEAKEQ(ctypes.Structure):
     _fields_ = [
@@ -213,6 +215,27 @@ if bass_vst:
     bass_vst.BASS_VST_SetParam.argtypes = [c_int, c_int, c_float]
     bass_vst.BASS_VST_SetParam.restype = c_bool
 
+if rnnoise_bridge:
+    rnnoise_bridge.sp_rnnoise_create.argtypes = [ctypes.c_char_p, c_int, c_int]
+    rnnoise_bridge.sp_rnnoise_create.restype = c_void_p
+    rnnoise_bridge.sp_rnnoise_destroy.argtypes = [c_void_p]
+    rnnoise_bridge.sp_rnnoise_destroy.restype = None
+    rnnoise_bridge.sp_rnnoise_set_params.argtypes = [c_void_p, c_float, c_float, c_float]
+    rnnoise_bridge.sp_rnnoise_set_params.restype = None
+    rnnoise_bridge.sp_rnnoise_reset.argtypes = [c_void_p]
+    rnnoise_bridge.sp_rnnoise_reset.restype = None
+
+
+def _get_rnnoise_dsp_proc(bridge):
+    """Return a BASS DSPPROC callback pointing directly to C sp_rnnoise_dsp_proc."""
+    proc = getattr(bridge, "sp_rnnoise_dsp_proc", None)
+    if proc is None:
+        return None
+    if isinstance(proc, ctypes._CFuncPtr):
+        addr = ctypes.cast(proc, ctypes.c_void_p).value
+        return DSPPROC(addr) if addr else None
+    return proc
+
 class StreamLoadThread(QThread):
     """Runs blocking BASS_StreamCreateURL in a background thread to avoid freezing the UI."""
     stream_ready = pyqtSignal(int)   # emits chan0 handle on success
@@ -266,6 +289,14 @@ class BassPlayer:
         self.deesser_preset = 1
         self.compressor_preset = 1
         self.has_vst = bass_vst is not None
+        self._rnnoise_state = None
+        self._rnnoise_dsp_proc_ref = None
+        self._rnnoise_ladspa_path = os.path.join(
+            os.path.dirname(__file__), "resources/bin/linux/librnnoise_ladspa.so"
+        )
+        self.has_noise_suppression = self.has_vst or (
+            rnnoise_bridge is not None and os.path.exists(self._rnnoise_ladspa_path)
+        )
         
         # Pitch state
         self.pitch_enabled = False
@@ -392,13 +423,14 @@ class BassPlayer:
             return False
 
         if self.chan != 0:
+            self._cleanup_noise_suppression(remove_dsp=True)
             bass.BASS_StreamFree(self.chan)
             self.chan = 0
             self.chan0 = 0
             self.deesser_handle = 0
             self.compressor_handle = 0
             self.noise_suppression_handle = 0
-            self.mono_handle = 0
+            self.mono_dsp_handle = 0
             self._sync_handle = 0
 
         # Cleanup previous temp file
@@ -553,6 +585,7 @@ class BassPlayer:
 
         # Release any existing channel
         if self.chan != 0:
+            self._cleanup_noise_suppression(remove_dsp=True)
             bass.BASS_StreamFree(self.chan)
             self.chan = 0
             self.chan0 = 0
@@ -650,13 +683,11 @@ class BassPlayer:
         """Stop playback and free the current stream and temporary files"""
         self._invalidate_pending_url_load()
         if self.chan != 0:
-            # Remove VST before freeing stream
-            if self.noise_suppression_handle != 0 and self.has_vst:
-                bass_vst.BASS_VST_ChannelRemoveDSP(self.chan, self.noise_suppression_handle)
-                self.noise_suppression_handle = 0
-            
+            # Remove noise suppression DSP before freeing stream
+            self._cleanup_noise_suppression(remove_dsp=True)
+
             self._sync_handle = 0
-            
+
             bass.BASS_StreamFree(self.chan)
             self.chan = 0
             self.chan0 = 0
@@ -745,7 +776,10 @@ class BassPlayer:
             len_bytes = bass.BASS_ChannelGetLength(self.chan, BASS_POS_BYTE)
             if 0 < len_bytes < 0xFFFFFFFFFFFFFFFF and pos_bytes >= len_bytes:
                 pos_bytes = max(0, len_bytes - 1)
-            return bool(bass.BASS_ChannelSetPosition(self.chan, pos_bytes, BASS_POS_BYTE))
+            ok = bool(bass.BASS_ChannelSetPosition(self.chan, pos_bytes, BASS_POS_BYTE))
+            if ok and getattr(self, "_rnnoise_state", None) and rnnoise_bridge is not None:
+                rnnoise_bridge.sp_rnnoise_reset(self._rnnoise_state)
+            return ok
         return False
 
     def get_duration(self) -> float:
@@ -851,8 +885,33 @@ class BassPlayer:
         self.volume_boost_level = max(2.0, min(4.0, level))
         self.apply_attributes()
 
+    def _cleanup_noise_suppression(self, remove_dsp: bool = True):
+        """Remove active noise suppression DSP and free Linux RNNoise state in safe order."""
+        if remove_dsp and self.chan != 0 and self.noise_suppression_handle != 0:
+            if self.has_vst and bass_vst is not None:
+                bass_vst.BASS_VST_ChannelRemoveDSP(self.chan, self.noise_suppression_handle)
+            elif rnnoise_bridge is not None and bass is not None:
+                bass.BASS_ChannelRemoveDSP(self.chan, self.noise_suppression_handle)
+        self.noise_suppression_handle = 0
+        if getattr(self, "_rnnoise_state", None):
+            if rnnoise_bridge is not None:
+                rnnoise_bridge.sp_rnnoise_destroy(self._rnnoise_state)
+            self._rnnoise_state = None
+        self._rnnoise_dsp_proc_ref = None
+
+    def _sync_linux_rnnoise_params(self):
+        """Push current VAD parameters to the active Linux RNNoise bridge state."""
+        state = getattr(self, "_rnnoise_state", None)
+        if state and rnnoise_bridge is not None:
+            rnnoise_bridge.sp_rnnoise_set_params(
+                state,
+                self.vad_threshold,
+                self.vad_grace_period,
+                self.vad_retroactive_grace,
+            )
+
     def set_noise_suppression(self, enabled: bool):
-        """Toggle noise suppression (RNNoise VST plugin)"""
+        """Toggle noise suppression (RNNoise VST on Windows, LADSPA bridge on Linux)"""
         self.noise_suppression_enabled = enabled
         self.apply_noise_suppression()
 
@@ -861,45 +920,95 @@ class BassPlayer:
         self.vad_threshold = max(0.0, min(1.0, value))
         if self.noise_suppression_handle != 0 and self.has_vst:
             bass_vst.BASS_VST_SetParam(self.noise_suppression_handle, 0, self.vad_threshold)
+        else:
+            self._sync_linux_rnnoise_params()
 
     def set_vad_grace_period(self, value: float):
         """Set VAD Grace Period (0.0-1.0) - delay before silence"""
         self.vad_grace_period = max(0.0, min(1.0, value))
         if self.noise_suppression_handle != 0 and self.has_vst:
             bass_vst.BASS_VST_SetParam(self.noise_suppression_handle, 1, self.vad_grace_period)
+        else:
+            self._sync_linux_rnnoise_params()
 
     def set_retroactive_grace(self, value: float):
         """Set Retroactive Grace Period (0.0-1.0) - pre-recording buffer (latency!)"""
         self.vad_retroactive_grace = max(0.0, min(1.0, value))
         if self.noise_suppression_handle != 0 and self.has_vst:
             bass_vst.BASS_VST_SetParam(self.noise_suppression_handle, 2, self.vad_retroactive_grace)
+        else:
+            self._sync_linux_rnnoise_params()
 
     def apply_noise_suppression(self):
-        """Apply or remove the noise suppression VST effect on the current channel"""
-        if self.chan == 0 or not self.initialized or not self.has_vst:
+        """Apply or remove the noise suppression effect on the current channel"""
+        if self.chan == 0 or not self.initialized:
+            return
+        if not self.has_vst and rnnoise_bridge is None:
             return
 
-        # Remove existing VST if any
-        if self.noise_suppression_handle != 0:
-            bass_vst.BASS_VST_ChannelRemoveDSP(self.chan, self.noise_suppression_handle)
-            self.noise_suppression_handle = 0
+        # Remove existing DSP and free any previous Linux state before re-applying
+        self._cleanup_noise_suppression(remove_dsp=True)
 
-        if self.noise_suppression_enabled:
-            vst_path = os.path.join(os.path.dirname(__file__), 
-                                    "resources/bin/rnnoise_stereo.dll")
+        if not self.noise_suppression_enabled:
+            return
+
+        if self.has_vst:
+            vst_path = os.path.join(
+                os.path.dirname(__file__), "resources/bin/rnnoise_stereo.dll"
+            )
             if os.path.exists(vst_path):
                 # Encode path as UTF-16LE for BASS_UNICODE
-                path_bytes = vst_path.encode('utf-16le') + b'\x00\x00'
+                path_bytes = vst_path.encode("utf-16le") + b"\x00\x00"
                 # Priority -1 = process FIRST (before other effects)
                 self.noise_suppression_handle = bass_vst.BASS_VST_ChannelSetDSP(
                     self.chan, path_bytes, BASS_UNICODE | BASS_VST_KEEP_CHANS, -1
                 )
-                
+
                 if self.noise_suppression_handle != 0:
                     # Configure plugin parameters using stored threshold
                     bass_vst.BASS_VST_SetParam(self.noise_suppression_handle, 0, self.vad_threshold)
                     bass_vst.BASS_VST_SetParam(self.noise_suppression_handle, 1, self.vad_grace_period)
                     bass_vst.BASS_VST_SetParam(self.noise_suppression_handle, 2, self.vad_retroactive_grace)
+            return
+
+        ladspa_path = getattr(
+            self,
+            "_rnnoise_ladspa_path",
+            os.path.join(os.path.dirname(__file__), "resources/bin/linux/librnnoise_ladspa.so"),
+        )
+        if not os.path.exists(ladspa_path):
+            return
+
+        info = BASS_CHANNELINFO()
+        if not bass.BASS_ChannelGetInfo(self.chan, ctypes.byref(info)):
+            return
+        if info.freq <= 0 or info.chans <= 0:
+            return
+
+        state = rnnoise_bridge.sp_rnnoise_create(
+            ladspa_path.encode("utf-8"), info.freq, info.chans
+        )
+        if not state:
+            return
+
+        rnnoise_bridge.sp_rnnoise_set_params(
+            state,
+            self.vad_threshold,
+            self.vad_grace_period,
+            self.vad_retroactive_grace,
+        )
+        dsp_proc = _get_rnnoise_dsp_proc(rnnoise_bridge)
+        if dsp_proc is None:
+            rnnoise_bridge.sp_rnnoise_destroy(state)
+            return
+
+        handle = bass.BASS_ChannelSetDSP(self.chan, dsp_proc, state, -1)
+        if handle != 0:
+            self._rnnoise_state = state
+            self._rnnoise_dsp_proc_ref = dsp_proc
+            self.noise_suppression_handle = handle
+        else:
+            rnnoise_bridge.sp_rnnoise_destroy(state)
 
     def set_deesser_preset(self, preset: int):
         """Set DeEsser Preset (0=Light, 1=Medium, 2=Strong)"""
@@ -1035,8 +1144,11 @@ class BassPlayer:
             self._orphaned_threads[:] = remaining
 
         if self.chan != 0:
+            self._cleanup_noise_suppression(remove_dsp=True)
             bass.BASS_StreamFree(self.chan)
             self.chan = 0
+        else:
+            self._cleanup_noise_suppression(remove_dsp=False)
             
         if self.initialized and not any_network_thread_running:
             # Free plugins
