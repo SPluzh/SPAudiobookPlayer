@@ -84,7 +84,7 @@ You can download the latest version from the [Releases](../../releases) page in 
 - **Portable Version**: Download the `.zip` archive (`SP_Audiobook_Player_vX.X.X.zip`), extract it to any desired folder, and run `SP Audiobook Player.exe`.
 
 **Linux (`x86_64`):**
-- **AppImage (Recommended)**:
+- **AppImage**:
   1. Install `ffmpeg` (required for M4B chapters and Opus conversion):
      ```bash
      sudo apt install ffmpeg
@@ -96,7 +96,6 @@ You can download the latest version from the [Releases](../../releases) page in 
      ```
   3. **Ubuntu 24.04+**: If the AppImage does not start directly because `libfuse2` is missing, install `libfuse2t64` (`sudo apt install libfuse2t64`) or run with `--appimage-extract-and-run`.
   4. **Desktop integration (icon & menu entry)**: To show the `.AppImage` icon in your file manager and GNOME/Ubuntu application menu, integrate it using **Gear Lever** / **AppImageLauncher** (or place a `.desktop` file in `~/.local/share/applications/`).
-- **Archive (`.tar.gz`)**: Download `SP_Audiobook_Player_v*_linux.tar.gz`, extract it, and run `./SPAudiobookPlayer`.
 
 ### Updates (Auto & Manual)
 SP Audiobook Player supports **in-place auto-update** on **Windows** (installed or portable `.zip`) and **Linux AppImage** (when located in a writable directory). If auto-update doesn't work or you prefer to update manually:
@@ -106,7 +105,7 @@ SP Audiobook Player supports **in-place auto-update** on **Windows** (installed 
   1. Download the latest `.zip` archive from the [Releases](../../releases) page.
   2. **Close** SP Audiobook Player if it's running.
   3. Extract the archive **into the existing application folder** with file replacement.
-- **Linux — AppImage / `.tar.gz`**: Replace the `.AppImage` file (and `chmod +x`) or extract the new `.tar.gz` archive over the existing folder. User data in `~/.local/share/SPAudiobookPlayer/` is not affected.
+- **Linux — AppImage**: Replace the `.AppImage` file (and run `chmod +x`). User data in `~/.local/share/SPAudiobookPlayer/` is not affected.
 
 > [!IMPORTANT]
 > Do **not** delete or overwrite the `data` folder and `settings.ini` file — they contain your library, progress, and settings. Both the installer and extracting the archive on top of the existing installation will safely update all application files while keeping your data intact.
@@ -142,7 +141,7 @@ python src/main.py
   cd _build_
   __build.bat
   ```
-- **Linux (`x86_64`)** (AppImage + `.tar.gz` or `onedir`):
+- **Linux (`x86_64`)** (AppImage or `onedir`):
   ```bash
   ./_build_/build_linux.sh appimage
   # or: ./_build_/build_linux.sh onedir
@@ -310,7 +309,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 - **Портативная версия**: Скачайте `.zip` архив (`SP_Audiobook_Player_vX.X.X.zip`), распакуйте его в любую удобную папку и запустите `SP Audiobook Player.exe`.
 
 **Linux (`x86_64`):**
-- **AppImage (рекомендуется)**:
+- **AppImage**:
   1. Установите `ffmpeg` (требуется для извлечения глав M4B и конвертации в Opus):
      ```bash
      sudo apt install ffmpeg
@@ -322,7 +321,6 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
      ```
   3. **Ubuntu 24.04+**: Если AppImage не запускается напрямую из-за отсутствия `libfuse2`, установите `libfuse2t64` (`sudo apt install libfuse2t64`) либо запускайте с флагом `--appimage-extract-and-run`.
   4. **Интеграция в систему (иконка и меню приложений)**: Чтобы иконка `.AppImage`-файла отображалась в файловом менеджере и в меню приложений GNOME/Ubuntu, рекомендуется интегрировать его через **Gear Lever** / **AppImageLauncher** (или создать `.desktop`-файл в `~/.local/share/applications/`).
-- **Архив (`.tar.gz`)**: Скачайте `SP_Audiobook_Player_v*_linux.tar.gz`, распакуйте и запустите `./SPAudiobookPlayer`.
 
 ### Обновление (автоматическое и ручное)
 SP Audiobook Player поддерживает **автоматическое обновление на месте** на **Windows** (установленная и портативная `.zip` версии) и **Linux AppImage** (если файл находится в записываемой директории). Если авто-обновление не работает или вы предпочитаете обновлять вручную:
@@ -332,7 +330,7 @@ SP Audiobook Player поддерживает **автоматическое об
   1. Скачайте последний `.zip` архив со страницы [Releases](../../releases).
   2. **Закройте** SP Audiobook Player, если он запущен.
   3. Распакуйте архив **в существующую папку приложения** с заменой файлов.
-- **Linux — AppImage / `.tar.gz`**: Замените файл `.AppImage` (и выполните `chmod +x`) или распакуйте новый `.tar.gz` архив поверх существующей папки. Пользовательские данные в `~/.local/share/SPAudiobookPlayer/` не затрагиваются.
+- **Linux — AppImage**: Замените файл `.AppImage` (и выполните `chmod +x`). Пользовательские данные в `~/.local/share/SPAudiobookPlayer/` не затрагиваются.
 
 > [!IMPORTANT]
 > **Не** удаляйте и не перезаписывайте папку `data` и файл `settings.ini` — в них хранятся ваша библиотека, прогресс прослушивания и настройки. Как установщик, так и распаковка архива поверх существующей установки безопасно обновят все файлы приложения, сохранив ваши данные.
@@ -368,7 +366,7 @@ python src/main.py
   cd _build_
   __build.bat
   ```
-- **Linux (`x86_64`)** (AppImage + `.tar.gz` или `onedir`):
+- **Linux (`x86_64`)** (AppImage или `onedir`):
   ```bash
   ./_build_/build_linux.sh appimage
   # или: ./_build_/build_linux.sh onedir
