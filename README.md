@@ -91,12 +91,12 @@ You can download the latest version from the [Releases](../../releases) page in 
      ```
   2. Make the AppImage executable and run it:
      ```bash
-     chmod +x SPAudiobookPlayer-*-linux-x86_64.AppImage
-     ./SPAudiobookPlayer-*-linux-x86_64.AppImage
+     chmod +x SP_Audiobook_Player_v*_linux_x86_64.AppImage
+     ./SP_Audiobook_Player_v*_linux_x86_64.AppImage
      ```
   3. **Ubuntu 24.04+**: If the AppImage does not start directly because `libfuse2` is missing, install `libfuse2t64` (`sudo apt install libfuse2t64`) or run with `--appimage-extract-and-run`.
   4. **Desktop integration (icon & menu entry)**: To show the `.AppImage` icon in your file manager and GNOME/Ubuntu application menu, integrate it using **Gear Lever** / **AppImageLauncher** (or place a `.desktop` file in `~/.local/share/applications/`).
-- **Archive (`.tar.gz`)**: Download `SPAudiobookPlayer-*-linux-x86_64.tar.gz`, extract it, and run `./SPAudiobookPlayer`.
+- **Archive (`.tar.gz`)**: Download `SP_Audiobook_Player_v*_linux_x86_64.tar.gz`, extract it, and run `./SPAudiobookPlayer`.
 
 ### Updates (Auto & Manual)
 SP Audiobook Player supports **in-place auto-update** on **Windows** (installed or portable `.zip`) and **Linux AppImage** (when located in a writable directory). If auto-update doesn't work or you prefer to update manually:
@@ -317,12 +317,12 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
      ```
   2. Сделайте файл исполняемым и запустите его:
      ```bash
-     chmod +x SPAudiobookPlayer-*-linux-x86_64.AppImage
-     ./SPAudiobookPlayer-*-linux-x86_64.AppImage
+     chmod +x SP_Audiobook_Player_v*_linux_x86_64.AppImage
+     ./SP_Audiobook_Player_v*_linux_x86_64.AppImage
      ```
   3. **Ubuntu 24.04+**: Если AppImage не запускается напрямую из-за отсутствия `libfuse2`, установите `libfuse2t64` (`sudo apt install libfuse2t64`) либо запускайте с флагом `--appimage-extract-and-run`.
   4. **Интеграция в систему (иконка и меню приложений)**: Чтобы иконка `.AppImage`-файла отображалась в файловом менеджере и в меню приложений GNOME/Ubuntu, рекомендуется интегрировать его через **Gear Lever** / **AppImageLauncher** (или создать `.desktop`-файл в `~/.local/share/applications/`).
-- **Архив (`.tar.gz`)**: Скачайте `SPAudiobookPlayer-*-linux-x86_64.tar.gz`, распакуйте и запустите `./SPAudiobookPlayer`.
+- **Архив (`.tar.gz`)**: Скачайте `SP_Audiobook_Player_v*_linux_x86_64.tar.gz`, распакуйте и запустите `./SPAudiobookPlayer`.
 
 ### Обновление (автоматическое и ручное)
 SP Audiobook Player поддерживает **автоматическое обновление на месте** на **Windows** (установленная и портативная `.zip` версии) и **Linux AppImage** (если файл находится в записываемой директории). Если авто-обновление не работает или вы предпочитаете обновлять вручную:

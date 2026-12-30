@@ -55,7 +55,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SPAudiobookPlayer-linux-x86_64
+          name: SP_Audiobook_Player_linux_x86_64
           path: |
             _build_/dist/*.AppImage
             _build_/dist/*.AppImage.sha256

@@ -454,7 +454,7 @@ class TestLinuxStage7Integrations:
         import hashlib
         import updater
 
-        current_appimage = tmp_path / "SPAudiobookPlayer-1.8.49-linux-x86_64.AppImage"
+        current_appimage = tmp_path / "SP_Audiobook_Player_v1.8.49_linux_x86_64.AppImage"
         current_appimage.write_bytes(b"old-appimage")
 
         new_appimage = tmp_path / "downloaded.AppImage"

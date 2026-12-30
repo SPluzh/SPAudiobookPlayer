@@ -28,8 +28,8 @@ if [ "$MODE" = "onedir" ]; then
     exit 0
 fi
 
-TAR_NAME="SPAudiobookPlayer-${VERSION}-linux-x86_64.tar.gz"
-APPIMAGE_NAME="SPAudiobookPlayer-${VERSION}-linux-x86_64.AppImage"
+TAR_NAME="SP_Audiobook_Player_v${VERSION}_linux_x86_64.tar.gz"
+APPIMAGE_NAME="SP_Audiobook_Player_v${VERSION}_linux_x86_64.AppImage"
 
 echo "=== Creating ${TAR_NAME} ==="
 tar -C "$SCRIPT_DIR/dist" -czf "$SCRIPT_DIR/dist/${TAR_NAME}" SPAudiobookPlayer
