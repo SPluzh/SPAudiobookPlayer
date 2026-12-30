@@ -6,7 +6,7 @@ Offline audiobook player for Windows and Linux. It provides library scanning, pl
 
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![PyQt6](https://img.shields.io/badge/PyQt6-6.6.0+-green.svg)](https://pypi.org/project/PyQt6/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey.svg)](https://www.microsoft.com/windows)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey.svg)](#installation)
 [![Latest Release](https://img.shields.io/github/v/release/SPluzh/SPAudiobookPlayer)](https://github.com/SPluzh/SPAudiobookPlayer/releases)
 [![Latest Release Downloads](https://img.shields.io/github/downloads/SPluzh/SPAudiobookPlayer/latest/total)](https://github.com/SPluzh/SPAudiobookPlayer/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/SPluzh/SPAudiobookPlayer/total)](https://github.com/SPluzh/SPAudiobookPlayer/releases)
@@ -25,7 +25,7 @@ Offline audiobook player for Windows and Linux. It provides library scanning, pl
 - **Multi-format support**: Plays MP3, M4A, M4B, OGG, FLAC, WAV, OPUS, APE, M3U/M3U8, and CUE playlists.
 - **Audio Engine**: Powered by BASS library for high-quality audio and independent pitch control (±12 semitones).
 - **Speed Control**: Adjust playback speed from 0.50× to 3.00× in 0.05× steps.
-- **Navigation**: Quick track skip, rewind/forward (10s/60s), and Windows taskbar controls (Windows).
+- **Navigation**: Quick track skip, rewind/forward (10s/60s), taskbar progress & thumbnail controls (Windows), and MPRIS2 media widget / dock progress (Linux).
 - **Visualizer**: Real-time spectrum visualization directly on the play button.
 
 ### Library Management
@@ -71,7 +71,7 @@ Offline audiobook player for Windows and Linux. It provides library scanning, pl
 | **Toggle Always on Top** | `T` |
 
 > [!NOTE]
-> Multimedia keys (`Play`, `Pause`, `Stop`, `Next`, `Prev`) are **global** on Windows and work even when the application is minimized or not in focus.
+> Multimedia keys (`Play`, `Pause`, `Stop`, `Next`, `Prev`) are **global** on both Windows and Linux (via MPRIS2 on Wayland/GNOME/KDE and X11 `XGrabKey` fallback) and work even when the application is minimized or not in focus.
 
 
 ## Installation
@@ -98,17 +98,18 @@ You can download the latest version from the [Releases](../../releases) page in 
   4. **Desktop integration (icon & menu entry)**: To show the `.AppImage` icon in your file manager and GNOME/Ubuntu application menu, integrate it using **Gear Lever** / **AppImageLauncher** (or place a `.desktop` file in `~/.local/share/applications/`).
 - **Archive (`.tar.gz`)**: Download `SPAudiobookPlayer-*-linux-x86_64.tar.gz`, extract it, and run `./SPAudiobookPlayer`.
 
-### Manual Update
-If auto-update doesn't work or you prefer to update manually:
+### Updates (Auto & Manual)
+SP Audiobook Player supports **in-place auto-update** on **Windows** (installed or portable `.zip`) and **Linux AppImage** (when located in a writable directory). If auto-update doesn't work or you prefer to update manually:
 
-- **Option A (Recommended)**: Download and run the latest installer (`SP_Audiobook_Player_Setup_vX.X.X.exe`). It will automatically and safely update all files.
-- **Option B (ZIP Archive)**:
+- **Windows — Installer (Recommended)**: Download and run the latest installer (`SP_Audiobook_Player_Setup_vX.X.X.exe`). It will automatically and safely update all files.
+- **Windows — ZIP Archive**:
   1. Download the latest `.zip` archive from the [Releases](../../releases) page.
   2. **Close** SP Audiobook Player if it's running.
   3. Extract the archive **into the existing application folder** with file replacement.
+- **Linux — AppImage / `.tar.gz`**: Replace the `.AppImage` file (and `chmod +x`) or extract the new `.tar.gz` archive over the existing folder. User data in `~/.local/share/SPAudiobookPlayer/` is not affected.
 
 > [!IMPORTANT]
-> Do **not** delete or overwrite the `data` folder and `settings.ini` file — they contain your library, progress, and settings. Both the installer and extracting the ZIP archive on top of the existing installation will safely update all application files while keeping your data intact.
+> Do **not** delete or overwrite the `data` folder and `settings.ini` file — they contain your library, progress, and settings. Both the installer and extracting the archive on top of the existing installation will safely update all application files while keeping your data intact.
 
 
 <details>
@@ -120,6 +121,7 @@ If auto-update doesn't work or you prefer to update manually:
 - **Linux (`x86_64`) system packages:**
   ```bash
   sudo apt install -y python3-venv python3-dev libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libpulse0 ffmpeg
+  # Optional: espeak-ng (for subtitle translator TTS), gcc (only if rebuilding libsp_rnnoise_bridge.so)
   ```
 
 ### 1. Clone & Setup
@@ -249,7 +251,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 - **Поддержка форматов**: Воспроизведение MP3, M4A, M4B, OGG, FLAC, WAV, OPUS, APE, плейлистов M3U/M3U8 и CUE.
 - **Аудиодвижок**: Высокое качество звука на базе BASS и независимое изменение тона (±12 полутонов).
 - **Регулировка скорости**: Изменение темпа воспроизведения от 0.50× до 3.00× с шагом 0.05×.
-- **Навигация**: Быстрый переход по трекам, шаг 10/60 секунд и управление из панели задач (Windows).
+- **Навигация**: Быстрый переход по трекам, шаг 10/60 секунд, прогресс и кнопки управления в панели задач (Windows), а также медиа-виджет MPRIS2 и прогресс в доке (Linux).
 - **Визуализатор**: Спектр звука в реальном времени прямо на кнопке воспроизведения.
 
 ### Управление библиотекой
@@ -295,7 +297,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 | **Поверх всех окон** | `T` |
 
 > [!NOTE]
-> Мультимедийные клавиши (`Play`, `Pause`, `Stop`, `Next`, `Prev`) на **Windows** являются **глобальными** и работают, даже когда приложение свёрнуто или находится не в фокусе.
+> Мультимедийные клавиши (`Play`, `Pause`, `Stop`, `Next`, `Prev`) работают **глобально** как на Windows, так и на Linux (через MPRIS2 на Wayland/GNOME/KDE и `XGrabKey` fallback на X11), даже когда приложение свёрнуто или находится не в фокусе.
 
 
 ## Установка
@@ -322,17 +324,18 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
   4. **Интеграция в систему (иконка и меню приложений)**: Чтобы иконка `.AppImage`-файла отображалась в файловом менеджере и в меню приложений GNOME/Ubuntu, рекомендуется интегрировать его через **Gear Lever** / **AppImageLauncher** (или создать `.desktop`-файл в `~/.local/share/applications/`).
 - **Архив (`.tar.gz`)**: Скачайте `SPAudiobookPlayer-*-linux-x86_64.tar.gz`, распакуйте и запустите `./SPAudiobookPlayer`.
 
-### Ручное обновление
-Если авто-обновление не работает или вы предпочитаете обновлять вручную:
+### Обновление (автоматическое и ручное)
+SP Audiobook Player поддерживает **автоматическое обновление на месте** на **Windows** (установленная и портативная `.zip` версии) и **Linux AppImage** (если файл находится в записываемой директории). Если авто-обновление не работает или вы предпочитаете обновлять вручную:
 
-- **Вариант А (рекомендуется)**: Скачайте и запустите последний установщик (`SP_Audiobook_Player_Setup_vX.X.X.exe`). Он автоматически и безопасно обновит все файлы приложения.
-- **Вариант Б (ZIP-архив)**:
+- **Windows — Установщик (рекомендуется)**: Скачайте и запустите последний установщик (`SP_Audiobook_Player_Setup_vX.X.X.exe`). Он автоматически и безопасно обновит все файлы приложения.
+- **Windows — ZIP-архив**:
   1. Скачайте последний `.zip` архив со страницы [Releases](../../releases).
   2. **Закройте** SP Audiobook Player, если он запущен.
   3. Распакуйте архив **в существующую папку приложения** с заменой файлов.
+- **Linux — AppImage / `.tar.gz`**: Замените файл `.AppImage` (и выполните `chmod +x`) или распакуйте новый `.tar.gz` архив поверх существующей папки. Пользовательские данные в `~/.local/share/SPAudiobookPlayer/` не затрагиваются.
 
 > [!IMPORTANT]
-> **Не** удаляйте и не перезаписывайте папку `data` и файл `settings.ini` — в них хранятся ваша библиотека, прогресс прослушивания и настройки. Как установщик, так и распаковка ZIP-архива поверх существующей установки безопасно обновят все файлы приложения, сохранив ваши данные.
+> **Не** удаляйте и не перезаписывайте папку `data` и файл `settings.ini` — в них хранятся ваша библиотека, прогресс прослушивания и настройки. Как установщик, так и распаковка архива поверх существующей установки безопасно обновят все файлы приложения, сохранив ваши данные.
 
 
 <details>
@@ -344,6 +347,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 - **Системные зависимости для Linux (`x86_64`):**
   ```bash
   sudo apt install -y python3-venv python3-dev libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libpulse0 ffmpeg
+  # Опционально: espeak-ng (озвучка TTS в переводчике субтитров), gcc (если пересобирать libsp_rnnoise_bridge.so)
   ```
 
 ### 1. Клонирование и настройка
