@@ -41,6 +41,7 @@ class TestStorageModesAndMigration:
         local_app_data = tmp_path / "LocalAppData"
         local_app_data.mkdir(parents=True)
 
+        monkeypatch.setattr(utils.sys, "platform", "win32")
         monkeypatch.setattr(utils, "get_base_path", lambda: base_dir)
         monkeypatch.setattr(utils, "is_dir_writable", lambda p: False)
         monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
@@ -80,6 +81,8 @@ class TestStorageModesAndMigration:
         local_app_data = tmp_path / "LocalAppData"
         local_app_data.mkdir(parents=True)
 
+        monkeypatch.setattr(utils.sys, "platform", "win32")
+        monkeypatch.setattr(utils.sys, "platform", "win32")
         monkeypatch.setattr(utils, "get_base_path", lambda: base_dir)
         monkeypatch.setattr(utils, "is_dir_writable", lambda p: False)
         monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
@@ -114,6 +117,8 @@ class TestStorageModesAndMigration:
         cover_file.parent.mkdir(parents=True)
         cover_file.write_bytes(b"jpg")
 
+        monkeypatch.setattr(utils.sys, "platform", "win32")
+        monkeypatch.setattr(utils.sys, "platform", "win32")
         monkeypatch.setattr(utils, "get_base_path", lambda: base_dir)
         monkeypatch.setattr(utils, "is_dir_writable", lambda p: False)
         monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
@@ -159,7 +164,8 @@ class TestStorageModesAndMigration:
 
 
 class TestUpdaterReadOnlyAndCleanMirror:
-    def test_can_auto_update_reflects_writability(self, tmp_path):
+    def test_can_auto_update_reflects_writability(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(updater.sys, "platform", "win32")
         with patch("updater.is_dir_writable", return_value=True):
             assert updater.can_auto_update(tmp_path) is True
         with patch("updater.is_dir_writable", return_value=False):

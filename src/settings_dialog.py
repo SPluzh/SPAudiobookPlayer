@@ -572,12 +572,17 @@ class SettingsDialog(QDialog):
 
     def on_convert_opus(self):
         """Open Opus conversion dialog"""
+        from utils import get_ffmpeg_binary
+
         self.apply_blur()
+        ffprobe_cfg = str(self.ffprobe_path) if self.ffprobe_path else None
+        resolved_ffprobe = get_ffmpeg_binary("ffprobe", configured_path=ffprobe_cfg)
+        resolved_ffmpeg = get_ffmpeg_binary("ffmpeg")
         dialog = OpusConversionDialog(
             parent=self,
             library_path=self.current_path,
-            ffmpeg_path=str(self.ffprobe_path).replace('ffprobe', 'ffmpeg') if self.ffprobe_path else 'ffmpeg',
-            ffprobe_path=str(self.ffprobe_path) if self.ffprobe_path else 'ffprobe',
+            ffmpeg_path=str(resolved_ffmpeg) if resolved_ffmpeg else 'ffmpeg',
+            ffprobe_path=str(resolved_ffprobe) if resolved_ffprobe else 'ffprobe',
             max_workers=self.workers_combo.currentData()
         )
         # Connect file conversion signal to database update

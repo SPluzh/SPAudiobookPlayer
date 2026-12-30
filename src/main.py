@@ -72,7 +72,8 @@ from bass_player import BassPlayer
 from database import DatabaseManager
 from styles import StyleManager
 import ctypes
-from ctypes import wintypes
+if sys.platform == "win32":
+    from ctypes import wintypes
 from hotkeys import HotKeyManager
 from player import PlayerWidget, PlaybackController, MicroPlayerWidget
 from translations import (
@@ -89,6 +90,7 @@ from utils import (
     get_user_data_root,
     get_data_dir,
     get_config_file,
+    get_ffmpeg_binary,
     migrate_legacy_settings,
     to_portable_path,
     resolve_portable_path,
@@ -527,11 +529,19 @@ class AudiobookPlayerWindow(QMainWindow):
         # Set initial states
         self.player_widget.id3_btn.setChecked(self.show_id3)
         self.player_widget.auto_rewind_btn.setChecked(self.auto_rewind)
+        self.deesser_btn_checked = self.deesser_enabled
         self.player_widget.deesser_btn.setChecked(self.deesser_enabled)
         self.player_widget.compressor_btn.setChecked(self.compressor_enabled)
-        self.player_widget.noise_suppression_btn.setChecked(
-            self.noise_suppression_enabled
-        )
+        if getattr(self.player, "has_vst", False):
+            self.player_widget.noise_suppression_btn.setChecked(
+                self.noise_suppression_enabled
+            )
+        else:
+            self.player_widget.noise_suppression_btn.setChecked(False)
+            self.player_widget.noise_suppression_btn.setEnabled(False)
+            self.player_widget.noise_suppression_btn.setToolTip(
+                f"{tr('player.tooltip_noise_suppression')} (Windows VST only)"
+            )
         self.player_widget.pitch_btn.setChecked(self.pitch_enabled)
         self.player_widget.mono_btn.setChecked(self.mono_enabled)
         self.player_widget.volume_boost_btn.setChecked(self.volume_boost_enabled)
@@ -1625,14 +1635,17 @@ class AudiobookPlayerWindow(QMainWindow):
             self.default_path = self.library_paths[0]
         else:
             self.default_path = ""
-        ff_path_str = config.get(
-            "Paths",
-            "ffprobe_path",
-            fallback="resources/bin/ffprobe.exe",
-        )
-        self.ffprobe_path = Path(ff_path_str)
-        if not self.ffprobe_path.is_absolute():
-            self.ffprobe_path = self.script_dir / self.ffprobe_path
+        ff_path_str = config.get("Paths", "ffprobe_path", fallback="")
+        resolved_ffprobe = get_ffmpeg_binary("ffprobe", configured_path=ff_path_str or None)
+        if resolved_ffprobe is not None:
+            self.ffprobe_path = resolved_ffprobe
+        else:
+            default_ffprobe = (
+                "resources/bin/ffprobe.exe"
+                if sys.platform == "win32"
+                else "resources/bin/linux/ffprobe"
+            )
+            self.ffprobe_path = self.script_dir / default_ffprobe
 
         covers_dir_str = config.get(
             "Paths", "covers_dir", fallback="data/extracted_covers"
@@ -1893,8 +1906,8 @@ class AudiobookPlayerWindow(QMainWindow):
             "paths": "",
             "excluded_paths": "",
             "auto_close_scan": "True",
-            "ffprobe_path": "resources/bin/ffprobe.exe",
-            "ffmpeg_path": "resources/bin/ffmpeg.exe",
+            "ffprobe_path": "resources/bin/ffprobe.exe" if sys.platform == "win32" else "ffprobe",
+            "ffmpeg_path": "resources/bin/ffmpeg.exe" if sys.platform == "win32" else "ffmpeg",
             "covers_dir": "data/extracted_covers",
             "temp_dir": "data/temp",
             "default_cover_file": "resources/icons/default_cover.png",
@@ -3077,6 +3090,9 @@ class AudiobookPlayerWindow(QMainWindow):
         if hasattr(self, "player") and self.player and hasattr(self.player, "ensure_all_plugins_loaded"):
             self.player.ensure_all_plugins_loaded()
 
+        if sys.platform != "win32":
+            return
+
         if not isinstance(getattr(self, "taskbar_progress", None), _DeferredTaskbarProgress):
             return
         try:
@@ -3099,7 +3115,7 @@ class AudiobookPlayerWindow(QMainWindow):
         """Integrate with the Windows shell upon window display, configuring taskbar progress and thumbnail control buttons"""
         super().showEvent(event)
 
-        if not isinstance(self.taskbar_progress, _DeferredTaskbarProgress):
+        if sys.platform == "win32" and not isinstance(self.taskbar_progress, _DeferredTaskbarProgress):
             # Link the system window handle to the taskbar progress manager
             hwnd = int(self.winId())
             self.taskbar_progress.set_hwnd(hwnd)
@@ -4557,6 +4573,8 @@ def main():
     try:
         print("Starting SPAudiobookPlayer...")
         app = SafeApplication(sys.argv)
+        if sys.platform.startswith("linux"):
+            app.setDesktopFileName("sp-audiobook-player")
         print("QApplication created.")
 
         single_instance = SingleInstanceManager("SPAudiobookPlayer")
@@ -4627,9 +4645,10 @@ def main():
             if hasattr(window.player_widget, "play_btn"):
                 window.player_widget.play_btn.set_player(window.player)
 
-        # Register the native event filter for taskbar button interaction
-        event_filter = TaskbarEventFilter(window)
-        app.installNativeEventFilter(event_filter)
+        # Register the native event filter for taskbar button interaction (Windows only)
+        if sys.platform == "win32":
+            event_filter = TaskbarEventFilter(window)
+            app.installNativeEventFilter(event_filter)
 
         print("Showing window.")
         window.show()

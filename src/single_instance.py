@@ -1,7 +1,6 @@
 import os
 import sys
 import ctypes
-from ctypes import wintypes
 from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal
 
@@ -10,6 +9,8 @@ HWND_BROADCAST = 0xFFFF
 MSGFLT_ADD = 1
 
 if sys.platform == "win32":
+    from ctypes import wintypes
+
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     _kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
     _kernel32.CreateMutexW.restype = wintypes.HANDLE

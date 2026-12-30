@@ -1,13 +1,17 @@
 """Characterization tests for HotKeyManager and TaskbarThumbnailButtons (Section 3.0 Safety Net)."""
 
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+
+import pytest
 
 import hotkeys as hk_mod
 from hotkeys import HotKeyManager
 from taskbar_progress import TaskbarThumbnailButtons
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only native event handling")
 def test_hotkey_manager_wm_appcommand_and_wm_hotkey(monkeypatch):
     monkeypatch.setattr(hk_mod, "QShortcut", MagicMock())
     win = MagicMock()
@@ -24,6 +28,7 @@ def test_hotkey_manager_wm_appcommand_and_wm_hotkey(monkeypatch):
     assert win.toggle_play.call_count == 2
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only user32 hotkeys")
 def test_hotkey_manager_register_and_unregister(monkeypatch):
     monkeypatch.setattr(hk_mod, "QShortcut", MagicMock())
     win = MagicMock()
@@ -42,6 +47,7 @@ def test_hotkey_manager_register_and_unregister(monkeypatch):
     assert hk_mod.user32.UnregisterHotKey.call_count == 4
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only COM taskbar")
 def test_taskbar_thumbnail_buttons_add_and_update(tmp_path, monkeypatch):
     taskbar = MagicMock()
     taskbar.ThumbBarAddButtons.return_value = 0

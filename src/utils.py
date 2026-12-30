@@ -67,6 +67,10 @@ def is_portable_mode() -> bool:
     if _PORTABLE_MODE_CACHE is not None:
         return _PORTABLE_MODE_CACHE
 
+    if os.environ.get("APPIMAGE") or os.environ.get("APPDIR"):
+        _PORTABLE_MODE_CACHE = False
+        return False
+
     base = get_base_path()
     data_dir = base / "data"
     probe_dir = data_dir if data_dir.exists() else base
@@ -78,14 +82,50 @@ def get_user_data_root() -> Path:
     """
     Return the root directory for writable user data.
     In portable mode this is ``get_base_path()``; when installed in a read-only
-    location (e.g. Program Files) this falls back to ``%LOCALAPPDATA%\\SP Audiobook Player``.
+    location (e.g. Program Files or Linux AppImage) this falls back to the
+    platform-specific user data directory.
     """
     if is_portable_mode():
         return get_base_path()
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if local_app_data:
-        return Path(local_app_data) / APP_NAME
-    return Path.home() / "AppData" / "Local" / APP_NAME
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            return Path(local_app_data) / APP_NAME
+        return Path.home() / "AppData" / "Local" / APP_NAME
+    xdg_data_home = os.environ.get("XDG_DATA_HOME")
+    if xdg_data_home:
+        return Path(xdg_data_home) / "SPAudiobookPlayer"
+    return Path.home() / ".local" / "share" / "SPAudiobookPlayer"
+
+
+def get_ffmpeg_binary(name: str, configured_path: Optional[str] = None) -> Optional[Path]:
+    """
+    Locate an ffmpeg/ffprobe executable for the current platform.
+    Checks ``configured_path`` first (if it exists), then bundled binaries,
+    then falls back to ``shutil.which(name)``.
+    """
+    if configured_path:
+        raw = str(configured_path).strip()
+        if raw:
+            p = Path(raw)
+            if not p.is_absolute():
+                p = get_base_path() / p
+            if p.is_file():
+                return p
+
+    base = get_base_path()
+    if sys.platform == "win32":
+        bundled = base / "resources" / "bin" / f"{name}.exe"
+    else:
+        bundled = base / "resources" / "bin" / "linux" / name
+
+    if bundled.is_file():
+        return bundled
+
+    system_bin = shutil.which(name)
+    if system_bin:
+        return Path(system_bin)
+    return None
 
 
 def get_data_dir(create: bool = True) -> Path:

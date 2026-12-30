@@ -1,4 +1,5 @@
 import os
+import sys
 import ctypes
 import math
 import subprocess
@@ -63,20 +64,38 @@ BASS_PLUGIN_UNICODE = 0x80000000
 # VST flags
 BASS_VST_KEEP_CHANS = 1  # Keep original channel count
 
-def load_library(name):
+def load_library(name, global_symbols: bool = False):
     """Load BASS shared library from resources or system path"""
     try:
+        kwargs = {}
+        if global_symbols and hasattr(ctypes, "RTLD_GLOBAL"):
+            kwargs["mode"] = ctypes.RTLD_GLOBAL
         local_path = os.path.join(os.path.dirname(__file__), name)
         if os.path.exists(local_path):
-            return ctypes.CDLL(local_path)
-        return ctypes.CDLL(name)
+            return ctypes.CDLL(local_path, **kwargs)
+        return ctypes.CDLL(name, **kwargs)
     except OSError:
         return None
 
+
+def _encode_bass_path(path: str) -> tuple[bytes, int]:
+    """Encode a file/plugin path for BASS and return (encoded_bytes, unicode_flag)."""
+    if sys.platform == "win32":
+        return path.encode("utf-16le") + b"\x00\x00", BASS_UNICODE
+    return path.encode("utf-8") + b"\x00", 0
+
+
 # Load libraries
-bass = load_library("resources/bin/bass.dll")
-bass_fx = load_library("resources/bin/bass_fx.dll")
-bass_vst = load_library("resources/bin/bass_vst.dll")
+if sys.platform == "win32":
+    _BASS_BIN_DIR = "resources/bin"
+    bass = load_library("resources/bin/bass.dll")
+    bass_fx = load_library("resources/bin/bass_fx.dll")
+    bass_vst = load_library("resources/bin/bass_vst.dll")
+else:
+    _BASS_BIN_DIR = "resources/bin/linux"
+    bass = load_library("resources/bin/linux/libbass.so", global_symbols=True)
+    bass_fx = load_library("resources/bin/linux/libbass_fx.so")
+    bass_vst = None
 
 class BASS_BFX_PEAKEQ(ctypes.Structure):
     _fields_ = [
@@ -289,16 +308,28 @@ class BassPlayer:
             self.plugins = {}
             self._all_plugins_loaded = False
 
-    _ALL_PLUGINS = ("bassopus.dll", "bass_aac.dll", "bassflac.dll", "bassape.dll")
-    _EXT_PLUGIN_MAP = {
-        ".opus": "bassopus.dll",
-        ".aac": "bass_aac.dll",
-        ".m4a": "bass_aac.dll",
-        ".m4b": "bass_aac.dll",
-        ".mp4": "bass_aac.dll",
-        ".flac": "bassflac.dll",
-        ".ape": "bassape.dll",
-    }
+    if sys.platform == "win32":
+        _ALL_PLUGINS = ("bassopus.dll", "bass_aac.dll", "bassflac.dll", "bassape.dll")
+        _EXT_PLUGIN_MAP = {
+            ".opus": "bassopus.dll",
+            ".aac": "bass_aac.dll",
+            ".m4a": "bass_aac.dll",
+            ".m4b": "bass_aac.dll",
+            ".mp4": "bass_aac.dll",
+            ".flac": "bassflac.dll",
+            ".ape": "bassape.dll",
+        }
+    else:
+        _ALL_PLUGINS = ("libbassopus.so", "libbass_aac.so", "libbassflac.so", "libbassape.so")
+        _EXT_PLUGIN_MAP = {
+            ".opus": "libbassopus.so",
+            ".aac": "libbass_aac.so",
+            ".m4a": "libbass_aac.so",
+            ".m4b": "libbass_aac.so",
+            ".mp4": "libbass_aac.so",
+            ".flac": "libbassflac.so",
+            ".ape": "libbassape.so",
+        }
 
     def _sync_callback(self, handle, channel, data, user):
         """Called by BASS when stream reaches the end"""
@@ -309,10 +340,10 @@ class BassPlayer:
         """Helper to load a BASS plugin"""
         if not self.initialized or filename in self.plugins:
             return
-        plugin_path = os.path.join(os.path.dirname(__file__), "resources/bin", filename)
+        plugin_path = os.path.join(os.path.dirname(__file__), _BASS_BIN_DIR, filename)
         if os.path.exists(plugin_path):
-            path_bytes = plugin_path.encode('utf-16le') + b'\x00\x00'
-            hplugin = bass.BASS_PluginLoad(path_bytes, BASS_PLUGIN_UNICODE)
+            path_bytes, unicode_flag = _encode_bass_path(plugin_path)
+            hplugin = bass.BASS_PluginLoad(path_bytes, unicode_flag)
             if hplugin:
                 self.plugins[filename] = hplugin
 
@@ -388,8 +419,8 @@ class BassPlayer:
             self._invalidate_pending_url_load()
             self.ensure_plugin_for_file(filepath)
             # Try to load file directly
-            path_bytes = filepath.encode('utf-16le') + b'\x00\x00'
-            flags0 = BASS_STREAM_DECODE | BASS_UNICODE | BASS_SAMPLE_FLOAT
+            path_bytes, unicode_flag = _encode_bass_path(filepath)
+            flags0 = BASS_STREAM_DECODE | unicode_flag | BASS_SAMPLE_FLOAT
             self.chan0 = bass.BASS_StreamCreateFile(False, path_bytes, 0, 0, flags0)
 
             # If loading failed with BASS_ERROR_FILEFORM and not all plugins are loaded yet,
@@ -404,11 +435,10 @@ class BassPlayer:
                 error_code = bass.BASS_ErrorGetCode()
                 if error_code == 41:  # BASS_ERROR_FILEFORM
                     # Check for ffmpeg from config or default
-                    from utils import get_base_path, get_config_file, get_user_data_root
-                    base_dir = str(get_base_path())
+                    from utils import get_config_file, get_ffmpeg_binary, get_user_data_root
                     user_data_root = str(get_user_data_root())
                     config_path = str(get_config_file())
-                    ffmpeg_path = os.path.join(base_dir, "resources", "bin", "ffmpeg.exe") # Default
+                    configured_ffmpeg = None
                     temp_dir = os.path.join(user_data_root, "data", "temp") # Default
                     
                     if os.path.exists(config_path):
@@ -428,14 +458,11 @@ class BassPlayer:
                                 # Read ffmpeg_path
                                 if 'ffmpeg_path' in config['Paths']:
                                     configured_ffmpeg = config['Paths']['ffmpeg_path']
-                                    if not os.path.isabs(configured_ffmpeg):
-                                        ffmpeg_path = os.path.join(base_dir, configured_ffmpeg)
-                                    else:
-                                        ffmpeg_path = configured_ffmpeg
-                        except:
+                        except Exception:
                             pass
 
-                    if os.path.exists(ffmpeg_path):
+                    ffmpeg_bin = get_ffmpeg_binary("ffmpeg", configured_path=configured_ffmpeg)
+                    if ffmpeg_bin is not None:
                         try:
                             os.makedirs(temp_dir, exist_ok=True)
                             
@@ -445,7 +472,7 @@ class BassPlayer:
                             
                             # Run ffmpeg to transmux
                             subprocess.run([
-                                ffmpeg_path,
+                                str(ffmpeg_bin),
                                 '-y',
                                 '-v', 'error',
                                 '-i', filepath,
@@ -456,7 +483,7 @@ class BassPlayer:
                             if os.path.exists(temp_path) and os.path.getsize(temp_path) > 0:
                                 self.temp_file = temp_path
                                 # Try loading the converted file
-                                temp_path_bytes = temp_path.encode('utf-16le') + b'\x00\x00'
+                                temp_path_bytes, _ = _encode_bass_path(temp_path)
                                 self.chan0 = bass.BASS_StreamCreateFile(False, temp_path_bytes, 0, 0, flags0)
                         except Exception as e:
                             print(f"FFmpeg fallback failed: {e}")
@@ -477,8 +504,8 @@ class BassPlayer:
             # Retry with original file if fallback wasn't used, or explicitly with what we have
             target_bytes = path_bytes
             if self.temp_file:
-                 target_bytes = self.temp_file.encode('utf-16le') + b'\x00\x00'
-            self.chan = bass.BASS_StreamCreateFile(False, target_bytes, 0, 0, BASS_UNICODE | BASS_SAMPLE_FLOAT)
+                 target_bytes, _ = _encode_bass_path(self.temp_file)
+            self.chan = bass.BASS_StreamCreateFile(False, target_bytes, 0, 0, unicode_flag | BASS_SAMPLE_FLOAT)
             self.chan0 = 0
 
         if self.chan != 0:

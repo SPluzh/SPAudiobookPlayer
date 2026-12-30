@@ -73,6 +73,8 @@ def _get_github_token() -> str:
 
 def can_auto_update(app_root: Path = None) -> bool:
     """Return True if the application directory is writable for in-place updates."""
+    if sys.platform != "win32":
+        return False
     target = Path(app_root) if app_root is not None else get_app_root()
     return is_dir_writable(target)
 
@@ -242,21 +244,36 @@ def _check_via_releases_api() -> "UpdateCheckResult":
     result.remote_version = remote_version
     result.release_notes = data.get("body", "")
 
-    for asset in data.get("assets", []):
-        if asset["name"].endswith(".zip"):
-            candidate_url = asset.get("browser_download_url", "")
-            if not _is_trusted_download_url(candidate_url):
-                result.error = "Untrusted update download URL"
-                return result
-            result.download_url = candidate_url
-            result.download_size = asset.get("size", 0)
-            break
+    assets = data.get("assets", [])
+    selected_asset = None
+    if sys.platform == "win32":
+        for asset in assets:
+            if asset.get("name", "").endswith(".zip"):
+                selected_asset = asset
+                break
+    else:
+        # Prefer .AppImage on Linux, fall back to .tar.gz
+        for suffix in (".AppImage", ".tar.gz"):
+            for asset in assets:
+                if asset.get("name", "").endswith(suffix):
+                    selected_asset = asset
+                    break
+            if selected_asset is not None:
+                break
+
+    if selected_asset is not None:
+        candidate_url = selected_asset.get("browser_download_url", "")
+        if not _is_trusted_download_url(candidate_url):
+            result.error = "Untrusted update download URL"
+            return result
+        result.download_url = candidate_url
+        result.download_size = selected_asset.get("size", 0)
 
     sha_match = re.search(r'\b([0-9a-fA-F]{64})\b', result.release_notes or "")
     if sha_match:
         result.expected_sha256 = sha_match.group(1).lower()
 
-    if remote_version and result.download_url:
+    if remote_version and (result.download_url or not can_auto_update()):
         result.update_available = is_newer_version(remote_version, local_version)
     elif remote_version and not result.download_url:
         # Release exists but has no zip asset yet

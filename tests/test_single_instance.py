@@ -23,6 +23,7 @@ def test_mutex_name_includes_app_id_and_username(qapp):
         assert "test_user" in mgr.mutex_name
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only named mutex")
 def test_is_already_running_lifecycle(qapp):
     app_id = "TestLifecycle_AppUnique"
     mgr1 = SingleInstanceManager(app_id=app_id)

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=SP Audiobook Player
+Comment=Desktop audiobook player
+Exec=SPAudiobookPlayer %U
+Icon=sp-audiobook-player
+Type=Application
+Categories=AudioVideo;Audio;Player;
+Terminal=false
+StartupWMClass=sp-audiobook-player

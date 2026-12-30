@@ -1,8 +1,8 @@
+import sys
+import ctypes
 from PyQt6.QtGui import QShortcut, QKeySequence
 from PyQt6.QtCore import Qt, QObject
 from PyQt6.QtWidgets import QAbstractSlider
-import ctypes
-from ctypes import wintypes
 
 # Windows-specific constants for multimedia keys (WM_APPCOMMAND)
 WM_APPCOMMAND = 0x0319
@@ -28,12 +28,17 @@ HOTKEY_ID_NEXT = 102
 HOTKEY_ID_PREV = 103
 HOTKEY_ID_STOP = 104
 
-# Load User32 for HotKey functions
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
-user32.RegisterHotKey.restype = wintypes.BOOL
-user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
-user32.UnregisterHotKey.restype = wintypes.BOOL
+# Load User32 for HotKey functions on Windows
+if sys.platform == "win32":
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    user32.RegisterHotKey.restype = wintypes.BOOL
+    user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.UnregisterHotKey.restype = wintypes.BOOL
+else:
+    user32 = None
 
 
 class HotKeyManager(QObject):
@@ -59,6 +64,8 @@ class HotKeyManager(QObject):
 
     def register_global_hotkeys(self):
         """Registers multimedia keys as global hotkeys to work even when not in focus."""
+        if sys.platform != "win32" or user32 is None:
+            return
         if self._global_hotkeys_registered:
             return
         hwnd = int(self.window.winId())
@@ -71,6 +78,8 @@ class HotKeyManager(QObject):
 
     def unregister_all(self):
         """Unregisters all global hotkeys."""
+        if sys.platform != "win32" or user32 is None:
+            return
         if not self._global_hotkeys_registered:
             return
         hwnd = int(self.window.winId())
@@ -178,6 +187,8 @@ class HotKeyManager(QObject):
         Returns:
             bool: True if the event was handled, False otherwise
         """
+        if sys.platform != "win32":
+            return False
         if msg.message == WM_APPCOMMAND:
             # The command is in the high word of the lParam
             command = (msg.lParam >> 16) & 0xFFFF

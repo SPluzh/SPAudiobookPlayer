@@ -2339,11 +2339,15 @@ class LibraryWidget(QWidget):
         """Open Opus conversion dialog for the clicked book (or all selected in batch mode)"""
         print(f"[DEBUG] open_opus_converter called for clicked_path: {clicked_path}")
         from pathlib import Path
+        from utils import get_ffmpeg_binary
 
         library_root = Path(self.config.get("default_path", ""))
-        ffprobe_raw = self.config.get("ffprobe_path", "resources/bin/ffprobe.exe")
-        ffprobe_str = str(ffprobe_raw)
-        ffmpeg_str  = ffprobe_str.replace("ffprobe", "ffmpeg")
+        ffprobe_raw = self.config.get("ffprobe_path", "")
+        resolved_ffprobe = get_ffmpeg_binary("ffprobe", configured_path=str(ffprobe_raw) if ffprobe_raw else None)
+        ffmpeg_raw = self.config.get("ffmpeg_path", "")
+        resolved_ffmpeg = get_ffmpeg_binary("ffmpeg", configured_path=str(ffmpeg_raw) if ffmpeg_raw else None)
+        ffprobe_str = str(resolved_ffprobe) if resolved_ffprobe else "ffprobe"
+        ffmpeg_str = str(resolved_ffmpeg) if resolved_ffmpeg else "ffmpeg"
         print(f"[DEBUG] library_root: {library_root}, ffprobe_path: {ffprobe_str}, ffmpeg_path: {ffmpeg_str}")
 
         # Determine which paths to convert

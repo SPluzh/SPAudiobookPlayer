@@ -16,7 +16,7 @@ from urllib.parse import urlparse, unquote
 
 from database import init_database
 from lang_detector import detect as detect_language
-from utils import get_base_path, get_app_root, get_user_data_root, get_config_file, to_portable_path, resolve_portable_path
+from utils import get_base_path, get_app_root, get_user_data_root, get_config_file, get_ffmpeg_binary, to_portable_path, resolve_portable_path
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import Qt
 
@@ -133,11 +133,19 @@ class AudiobookScanner:
         self._log_header(self.tr("scanner.init_title"))
         
         # ffprobe path
-        path_str = self.config.get('Paths', 'ffprobe_path', fallback=str(self.script_dir / 'resources' / 'bin' / 'ffprobe.exe'))
-        self.ffprobe_path = Path(path_str)
-        if not self.ffprobe_path.is_absolute():
-            self.ffprobe_path = self.script_dir / self.ffprobe_path
-        self.has_ffprobe = self.ffprobe_path.exists()
+        path_str = self.config.get('Paths', 'ffprobe_path', fallback='')
+        resolved_ffprobe = get_ffmpeg_binary('ffprobe', configured_path=path_str or None)
+        if resolved_ffprobe is not None:
+            self.ffprobe_path = resolved_ffprobe
+            self.has_ffprobe = True
+        else:
+            default_ffprobe = (
+                self.script_dir / 'resources' / 'bin' / 'ffprobe.exe'
+                if sys.platform == 'win32'
+                else self.script_dir / 'resources' / 'bin' / 'linux' / 'ffprobe'
+            )
+            self.ffprobe_path = default_ffprobe
+            self.has_ffprobe = self.ffprobe_path.exists()
         
         self._log_section(self.tr("scanner.working_paths"))
         self._log_item("Script", str(self.script_dir))
