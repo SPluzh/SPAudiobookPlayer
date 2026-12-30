@@ -1646,6 +1646,9 @@ class AudiobookPlayerWindow(QMainWindow):
             )
             self.ffprobe_path = self.script_dir / default_ffprobe
 
+        ffmpeg_path_str = config.get("Paths", "ffmpeg_path", fallback="")
+        self.ffmpeg_path = get_ffmpeg_binary("ffmpeg", configured_path=ffmpeg_path_str or None)
+
         covers_dir_str = config.get(
             "Paths", "covers_dir", fallback="data/extracted_covers"
         )
@@ -3951,6 +3954,7 @@ class AudiobookPlayerWindow(QMainWindow):
             appearance_kwargs=appearance_kwargs,
             initial_tab=initial_tab,
             auto_close_scan=self.auto_close_scan,
+            ffmpeg_path=getattr(self, "ffmpeg_path", None),
         )
         self.appearance_dialog = dialog
 
@@ -4572,7 +4576,9 @@ def main():
     try:
         print("Starting SPAudiobookPlayer...")
         app = SafeApplication(sys.argv)
+        app.setWindowIcon(get_icon("app_icon"))
         if sys.platform.startswith("linux"):
+            app.setApplicationName("SP Audiobook Player")
             app.setDesktopFileName("sp-audiobook-player")
         print("QApplication created.")
 

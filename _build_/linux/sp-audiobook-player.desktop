@@ -6,4 +6,4 @@ Icon=sp-audiobook-player
 Type=Application
 Categories=AudioVideo;Audio;Player;
 Terminal=false
-StartupWMClass=sp-audiobook-player
+StartupWMClass=SP Audiobook Player

@@ -9,6 +9,16 @@ if [ -d "$REPO_ROOT/.venv" ]; then
     source "$REPO_ROOT/.venv/bin/activate"
 fi
 
-export DISPLAY="${DISPLAY:-:0}"
+if [ -z "${DISPLAY:-}" ]; then
+    for sock in /tmp/.X11-unix/X*; do
+        if [ -S "$sock" ]; then
+            DISPLAY=":${sock##*X}"
+            break
+        fi
+    done
+    export DISPLAY="${DISPLAY:-:1}"
+else
+    export DISPLAY
+fi
 cd "$REPO_ROOT"
 exec python3 src/main.py "$@"

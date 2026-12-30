@@ -117,7 +117,12 @@ class UpdateDialog(QDialog):
 
         self.can_write = can_auto_update()
         if not self.can_write:
-            perm_label = QLabel(tr("updater.no_write_permission"))
+            msg_key = (
+                "updater.no_write_permission"
+                if sys.platform == "win32"
+                else "updater.linux_manual_update"
+            )
+            perm_label = QLabel(tr(msg_key))
             perm_label.setObjectName("updatePermissionWarning")
             perm_label.setWordWrap(True)
             layout.addWidget(perm_label)

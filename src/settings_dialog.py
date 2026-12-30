@@ -50,6 +50,7 @@ class SettingsDialog(QDialog):
         appearance_kwargs: Optional[dict] = None,
         initial_tab: int = 0,
         auto_close_scan: bool = True,
+        ffmpeg_path=None,
     ):
         """Initialize unified settings dialog with current configuration values"""
         super().__init__(parent)
@@ -69,6 +70,7 @@ class SettingsDialog(QDialog):
         
         self.current_path = self.library_paths[0] if self.library_paths else ""
         self.ffprobe_path = ffprobe_path
+        self.ffmpeg_path = ffmpeg_path
         self.db_manager = db_manager
         self.auto_check = auto_check
         self.opus_workers = opus_workers
@@ -577,7 +579,11 @@ class SettingsDialog(QDialog):
         self.apply_blur()
         ffprobe_cfg = str(self.ffprobe_path) if self.ffprobe_path else None
         resolved_ffprobe = get_ffmpeg_binary("ffprobe", configured_path=ffprobe_cfg)
-        resolved_ffmpeg = get_ffmpeg_binary("ffmpeg")
+        ffmpeg_cfg = str(self.ffmpeg_path) if self.ffmpeg_path else None
+        if not ffmpeg_cfg and ffprobe_cfg:
+            ffmpeg_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+            ffmpeg_cfg = str(Path(ffprobe_cfg).with_name(ffmpeg_name))
+        resolved_ffmpeg = get_ffmpeg_binary("ffmpeg", configured_path=ffmpeg_cfg)
         dialog = OpusConversionDialog(
             parent=self,
             library_path=self.current_path,

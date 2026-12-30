@@ -2,11 +2,11 @@
 
 # SP Audiobook Player
 
-Offline audiobook player for Windows. It provides library scanning, playback progress tracking, bookmarks, resume playback, and support for multiple audio formats and interface languages.
+Offline audiobook player for Windows and Linux. It provides library scanning, playback progress tracking, bookmarks, resume playback, and support for multiple audio formats and interface languages.
 
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![PyQt6](https://img.shields.io/badge/PyQt6-6.6.0+-green.svg)](https://pypi.org/project/PyQt6/)
-[![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey.svg)](https://www.microsoft.com/windows)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey.svg)](https://www.microsoft.com/windows)
 [![Latest Release](https://img.shields.io/github/v/release/SPluzh/SPAudiobookPlayer)](https://github.com/SPluzh/SPAudiobookPlayer/releases)
 [![Latest Release Downloads](https://img.shields.io/github/downloads/SPluzh/SPAudiobookPlayer/latest/total)](https://github.com/SPluzh/SPAudiobookPlayer/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/SPluzh/SPAudiobookPlayer/total)](https://github.com/SPluzh/SPAudiobookPlayer/releases)
@@ -78,8 +78,25 @@ Offline audiobook player for Windows. It provides library scanning, playback pro
 
 ### Option 1: Download Executable (Recommended)
 You can download the latest version from the [Releases](../../releases) page in one of the following formats:
+
+**Windows:**
 - **Installer (Recommended)**: Download and run `SP_Audiobook_Player_Setup_vX.X.X.exe` to install the player.
 - **Portable Version**: Download the `.zip` archive (`SP_Audiobook_Player_vX.X.X.zip`), extract it to any desired folder, and run `SP Audiobook Player.exe`.
+
+**Linux (`x86_64`):**
+- **AppImage (Recommended)**:
+  1. Install `ffmpeg` (required for M4B chapters and Opus conversion):
+     ```bash
+     sudo apt install ffmpeg
+     ```
+  2. Make the AppImage executable and run it:
+     ```bash
+     chmod +x SPAudiobookPlayer-*-linux-x86_64.AppImage
+     ./SPAudiobookPlayer-*-linux-x86_64.AppImage
+     ```
+  3. **Ubuntu 24.04+**: If the AppImage does not start directly because `libfuse2` is missing, install `libfuse2t64` (`sudo apt install libfuse2t64`) or run with `--appimage-extract-and-run`.
+  4. **Desktop integration (icon & menu entry)**: To show the `.AppImage` icon in your file manager and GNOME/Ubuntu application menu, integrate it using **Gear Lever** / **AppImageLauncher** (or place a `.desktop` file in `~/.local/share/applications/`).
+- **Archive (`.tar.gz`)**: Download `SPAudiobookPlayer-*-linux-x86_64.tar.gz`, extract it, and run `./SPAudiobookPlayer`.
 
 ### Manual Update
 If auto-update doesn't work or you prefer to update manually:
@@ -212,7 +229,7 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 
 ---
 
-Оффлайн-плеер аудиокниг для Windows. Поддерживает автоматическое сканирование библиотеки, отслеживание прогресса воспроизведения для каждой книги, закладки, возобновление прослушивания, а также работу с различными аудиоформатами и языками интерфейса.
+Оффлайн-плеер аудиокниг для Windows и Linux. Поддерживает автоматическое сканирование библиотеки, отслеживание прогресса воспроизведения для каждой книги, закладки, возобновление прослушивания, а также работу с различными аудиоформатами и языками интерфейса.
 
 ![](attachments/SP_Audiobook_Player_lpfBcdlMAz.gif)
 
@@ -274,9 +291,26 @@ The scanner will automatically find all audiobooks regardless of nesting depth.
 ## Установка
 
 ### Вариант 1: Скачать исполняемый файл (рекомендуется)
-На странице [Releases](../../releases) доступны два варианта сборки:
+На странице [Releases](../../releases) доступны сборки для Windows и Linux:
+
+**Windows:**
 - **Установщик (рекомендуется)**: Скачайте и запустите `SP_Audiobook_Player_Setup_vX.X.X.exe` для полноценной установки плеера в систему.
 - **Портативная версия**: Скачайте `.zip` архив (`SP_Audiobook_Player_vX.X.X.zip`), распакуйте его в любую удобную папку и запустите `SP Audiobook Player.exe`.
+
+**Linux (`x86_64`):**
+- **AppImage (рекомендуется)**:
+  1. Установите `ffmpeg` (требуется для извлечения глав M4B и конвертации в Opus):
+     ```bash
+     sudo apt install ffmpeg
+     ```
+  2. Сделайте файл исполняемым и запустите его:
+     ```bash
+     chmod +x SPAudiobookPlayer-*-linux-x86_64.AppImage
+     ./SPAudiobookPlayer-*-linux-x86_64.AppImage
+     ```
+  3. **Ubuntu 24.04+**: Если AppImage не запускается напрямую из-за отсутствия `libfuse2`, установите `libfuse2t64` (`sudo apt install libfuse2t64`) либо запускайте с флагом `--appimage-extract-and-run`.
+  4. **Интеграция в систему (иконка и меню приложений)**: Чтобы иконка `.AppImage`-файла отображалась в файловом менеджере и в меню приложений GNOME/Ubuntu, рекомендуется интегрировать его через **Gear Lever** / **AppImageLauncher** (или создать `.desktop`-файл в `~/.local/share/applications/`).
+- **Архив (`.tar.gz`)**: Скачайте `SPAudiobookPlayer-*-linux-x86_64.tar.gz`, распакуйте и запустите `./SPAudiobookPlayer`.
 
 ### Ручное обновление
 Если авто-обновление не работает или вы предпочитаете обновлять вручную:

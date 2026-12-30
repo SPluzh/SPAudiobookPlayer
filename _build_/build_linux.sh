@@ -35,9 +35,12 @@ tar -C "$SCRIPT_DIR/dist" -czf "$SCRIPT_DIR/dist/${TAR_NAME}" SPAudiobookPlayer
 
 echo "=== Assembling AppDir ==="
 APPDIR="$SCRIPT_DIR/dist/AppDir"
-mkdir -p "$APPDIR/usr/bin"
+mkdir -p "$APPDIR/usr/bin" \
+         "$APPDIR/usr/share/applications" \
+         "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 cp -a "$SCRIPT_DIR/dist/SPAudiobookPlayer/." "$APPDIR/usr/bin/"
 cp "$SCRIPT_DIR/linux/sp-audiobook-player.desktop" "$APPDIR/sp-audiobook-player.desktop"
+cp "$SCRIPT_DIR/linux/sp-audiobook-player.desktop" "$APPDIR/usr/share/applications/sp-audiobook-player.desktop"
 cp "$SCRIPT_DIR/linux/AppRun" "$APPDIR/AppRun"
 chmod +x "$APPDIR/AppRun" "$APPDIR/usr/bin/SPAudiobookPlayer"
 
@@ -49,6 +52,7 @@ with Image.open(src) as im:
     im.convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS).save(dst, "PNG")
 PY
 cp "$APPDIR/sp-audiobook-player.png" "$APPDIR/.DirIcon"
+cp "$APPDIR/sp-audiobook-player.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/sp-audiobook-player.png"
 
 APPIMAGETOOL="$SCRIPT_DIR/appimagetool-x86_64.AppImage"
 if [ ! -x "$APPIMAGETOOL" ]; then

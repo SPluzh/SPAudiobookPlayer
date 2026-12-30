@@ -394,6 +394,20 @@ def get_icon(name: str, icons_dir: Path = None, active_color: str = None, stroke
     for ext in ['.png', '.ico']:
         path = icons_dir / f"{name}{ext}"
         if path.exists():
+            if name == "app_icon" and ext == ".png":
+                pixmap = QPixmap(str(path))
+                if not pixmap.isNull() and (pixmap.width() > 256 or pixmap.height() > 256):
+                    icon = QIcon()
+                    for size in (16, 32, 48, 64, 128, 256):
+                        icon.addPixmap(
+                            pixmap.scaled(
+                                size,
+                                size,
+                                Qt.AspectRatioMode.KeepAspectRatio,
+                                Qt.TransformationMode.SmoothTransformation,
+                            )
+                        )
+                    return icon
             return QIcon(str(path))
     
     return QIcon()

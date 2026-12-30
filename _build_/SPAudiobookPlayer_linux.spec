@@ -85,6 +85,10 @@ _UNUSED_BINARIES = (
     'libqtga.so',
     'libqwbmp.so',
     'libqtiff.so',
+    'libgtk-3',
+    'libgdk-3',
+    'libgio-2.0',
+    'libqgtk3.so',
 )
 a.binaries = [
     x for x in a.binaries
